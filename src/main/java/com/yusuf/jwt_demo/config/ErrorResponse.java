@@ -15,7 +15,7 @@ public record ErrorResponse(
         @Schema(example = "Forbidden") String error,
         @Schema(example = "Bu işlem için yetkiniz yok") String message,
         @Schema(example = "/api/violations") String path,
-        @Schema(description = "Sadece 400'de: alan → hata mesajı", example = "{\"plate\": \"plaka boş olamaz\"}",
+        @Schema(description = "400 ve 409'da: alan → hata mesajı", example = "{\"plate\": \"plaka boş olamaz\"}",
                 nullable = true)
         Map<String, String> errors) {
 
