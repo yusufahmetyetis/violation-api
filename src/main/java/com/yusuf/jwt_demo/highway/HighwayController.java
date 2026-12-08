@@ -9,9 +9,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,28 +26,9 @@ public class HighwayController {
         this.service = service;
     }
 
-    // POST ve PUT'un gövdesi. Kullanıcı yalnızca bu 4 alanı gönderebilir; id, active, createdAt sunucunun.
-    @Schema(description = "Otoyol ekleme / güncelleme isteği")
-    public record HighwayRequest(
-            @Schema(description = "Kısa resmi numara", example = "O-7", maxLength = 10)
-            @NotBlank(message = "kod boş olamaz") @Size(max = 10, message = "kod en fazla 10 karakter olabilir")
-            String code,
-
-            @Schema(description = "Otoyolun adı", example = "Kuzey Marmara Otoyolu", maxLength = 100)
-            @NotBlank(message = "ad boş olamaz") @Size(max = 100, message = "ad en fazla 100 karakter olabilir")
-            String name,
-
-            @Schema(description = "İşletmeci", example = "ICA", maxLength = 100)
-            @NotBlank(message = "işletmeci boş olamaz") @Size(max = 100, message = "işletmeci en fazla 100 karakter olabilir")
-            String operator,
-
-            @Schema(description = "Ücretlendirme tipi", example = "CLOSED")
-            @NotNull(message = "ücretlendirme tipi zorunlu")
-            TollType tollType) { }
-
     @GetMapping
     @Operation(summary = "Aktif otoyolları listele", description = "**Rol:** giriş yapmış herkes. Pasif otoyollar listede yer almaz.")
-    public List<Highway> list() {
+    public List<HighwayResponse> list() {
         return service.listActive();
     }
 
@@ -59,7 +37,7 @@ public class HighwayController {
     @ApiResponse(responseCode = "200", description = "Kayıt bulundu")
     @ApiResponse(responseCode = "404", description = "Bu id ile kayıt yok",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public Highway get(@Parameter(description = "Otoyol id", example = "4") @PathVariable Long id) {
+    public HighwayResponse get(@Parameter(description = "Otoyol id", example = "4") @PathVariable Long id) {
         return service.get(id);
     }
 
@@ -69,14 +47,14 @@ public class HighwayController {
     @ApiResponse(responseCode = "201", description = "Kayıt oluşturuldu",
             headers = @Header(name = "Location", description = "Yeni kaydın adresi",
                     schema = @Schema(type = "string", example = "/api/highways/6")),
-            content = @Content(schema = @Schema(implementation = Highway.class)))
+            content = @Content(schema = @Schema(implementation = HighwayResponse.class)))
     @ApiResponse(responseCode = "400", description = "Eksik/hatalı alan (ayrıntı `errors` içinde)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "Bu kod başka bir otoyolda kullanılıyor",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public ResponseEntity<Highway> create(@Valid @RequestBody HighwayRequest req) {
-        Highway saved = service.create(req.code(), req.name(), req.operator(), req.tollType());
-        return ResponseEntity.created(URI.create("/api/highways/" + saved.getId())).body(saved);
+    public ResponseEntity<HighwayResponse> create(@Valid @RequestBody HighwayRequest req) {
+        HighwayResponse saved = service.create(req);
+        return ResponseEntity.created(URI.create("/api/highways/" + saved.id())).body(saved);
     }
 
     @PutMapping("/{id}")
@@ -88,9 +66,9 @@ public class HighwayController {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "Bu kod başka bir otoyolda kullanılıyor",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public Highway update(@Parameter(description = "Otoyol id", example = "4") @PathVariable Long id,
+    public HighwayResponse update(@Parameter(description = "Otoyol id", example = "4") @PathVariable Long id,
                           @Valid @RequestBody HighwayRequest req) {
-        return service.update(id, req.code(), req.name(), req.operator(), req.tollType());
+        return service.update(id, req);
     }
 
     @DeleteMapping("/{id}")
