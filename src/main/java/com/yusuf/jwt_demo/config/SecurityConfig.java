@@ -61,7 +61,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/violations").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/violations/*").hasRole("ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-
+                        .requestMatchers(HttpMethod.POST, "/api/highways").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/highways/*").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/highways/*").hasRole("ADMIN")
                         // /mine ve /{id}: sahiplik kontrolü @PreAuthorize ile
                         .anyRequest().authenticated()
                 )

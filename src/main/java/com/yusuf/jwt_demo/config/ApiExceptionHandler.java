@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import com.yusuf.jwt_demo.highway.DuplicateHighwayCodeException;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -66,6 +69,43 @@ public class ApiExceptionHandler {
         String message = notFound ? "Bu adreste bir kaynak yok" : "Bu adres bu HTTP metodunu desteklemiyor";
         return ResponseEntity.status(status).body(ErrorResponse.of(status.value(), status.getReasonPhrase(),
                 message, request.getRequestURI()));
+
+    }
+
+    // Service'in kendi kontrolü: "bu kod zaten var" → 409, hangi alanın çakıştığı errors içinde
+    @ExceptionHandler(DuplicateHighwayCodeException.class)
+    public ResponseEntity<ErrorResponse> duplicateHighwayCode(DuplicateHighwayCodeException e,
+                                                              HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(Instant.now(), 409, "Conflict",
+                "Kayıt çakışması", request.getRequestURI(), Map.of("code", e.getMessage())));
+    }
+
+    // Son güvence: veritabanı bir kuralı reddetti (ör. iki istek aynı anda aynı kodu ekledi).
+    // Ayrıntı (metot, SQL, kural adı) LOGA yazılır; istemciye yalnızca anlaşılır bir mesaj gider.
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> dataIntegrity(DataIntegrityViolationException e,
+                                                       HttpServletRequest request) {
+        log.warn("Veritabanı kuralı ihlali: {} {}", request.getMethod(), request.getRequestURI(), e);
+
+        ConstraintViolationException cve = e.getCause() instanceof ConstraintViolationException c ? c : null;
+        ConstraintViolationException.ConstraintKind kind =
+                cve != null ? cve.getKind() : ConstraintViolationException.ConstraintKind.OTHER;
+
+        // Tekrar eden değer → 409. Kural bizim bildiğimiz kod kuralıysa hangi alan olduğunu da söyle.
+        if (kind == ConstraintViolationException.ConstraintKind.UNIQUE) {
+            Map<String, String> errors = "uk_highways_code".equals(cve.getConstraintName())
+                    ? Map.of("code", "bu kod başka bir otoyolda kullanılıyor") : null;
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(Instant.now(), 409,
+                    "Conflict", "Kayıt çakışması", request.getRequestURI(), errors));
+        }
+        // Boş alan ya da izin verilmeyen değer → bu bir çakışma değil, hatalı istek → 400
+        if (kind == ConstraintViolationException.ConstraintKind.NOT_NULL
+                || kind == ConstraintViolationException.ConstraintKind.CHECK) {
+            return ResponseEntity.badRequest().body(ErrorResponse.of(400, "Bad Request",
+                    "Bir alan boş ya da izin verilen değerlerin dışında", request.getRequestURI()));
+        }
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of(409, "Conflict",
+                "Kayıt veritabanı kuralıyla çakıştı", request.getRequestURI()));
     }
 
     // Geri kalan her şey. Önce iki istisna:
