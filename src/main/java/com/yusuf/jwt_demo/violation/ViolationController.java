@@ -32,7 +32,7 @@ public class ViolationController {
 
     @GetMapping
     @Operation(summary = "Tüm ihlalleri listele", description = "**Rol:** OPERATOR, ADMIN")
-    public List<ViolationResponse> getAll() {
+    public List<ViolationResponseDto> getAll() {
         return service.listAll();
     }
 
@@ -42,11 +42,11 @@ public class ViolationController {
     @ApiResponse(responseCode = "201", description = "Kayıt oluşturuldu",
             headers = @Header(name = "Location", description = "Yeni kaydın adresi",
                     schema = @Schema(type = "string", example = "/api/violations/5")),
-            content = @Content(schema = @Schema(implementation = ViolationResponse.class)))
+            content = @Content(schema = @Schema(implementation = ViolationResponseDto.class)))
     @ApiResponse(responseCode = "400", description = "Eksik/hatalı alan (ayrıntı `errors` içinde)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public ResponseEntity<ViolationResponse> create(@Valid @RequestBody ViolationRequest req) {
-        ViolationResponse saved = service.create(req);
+    public ResponseEntity<ViolationResponseDto> create(@Valid @RequestBody ViolationRequestDto req) {
+        ViolationResponseDto saved = service.create(req);
         // 201 Created + Location header: "yeni kaynak şu adreste"
         return ResponseEntity.created(URI.create("/api/violations/" + saved.id())).body(saved);
     }
@@ -66,7 +66,7 @@ public class ViolationController {
     @PreAuthorize("hasRole('USER')")
     @Operation(summary = "Kendi ihlallerim",
             description = "**Rol:** USER. Token sahibinin plakasına kayıtlı ihlaller döner.")
-    public List<ViolationResponse> mine(Authentication auth) {
+    public List<ViolationResponseDto> mine(Authentication auth) {
         return service.listByPlate(ownership.plateOf(auth));   // plaka yoksa (null) boş liste
     }
 
@@ -78,7 +78,7 @@ public class ViolationController {
                     + "başkasının kaydı ya da var olmayan bir id için 403 alır (kaydın varlığı sızdırılmaz).")
     @ApiResponse(responseCode = "200", description = "Kayıt bulundu")
     @ApiResponse(responseCode = "404", description = "Bu id ile kayıt yok (yalnızca OPERATOR/ADMIN)", content = @Content)
-    public ResponseEntity<ViolationResponse> getById(@Parameter(description = "İhlal id", example = "1") @PathVariable Long id) {
+    public ResponseEntity<ViolationResponseDto> getById(@Parameter(description = "İhlal id", example = "1") @PathVariable Long id) {
         return service.findById(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());

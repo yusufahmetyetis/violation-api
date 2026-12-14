@@ -124,11 +124,11 @@ Her alan (`violation`, `highway`) aynı katmanlarla yazılır. İstek yukarıdan
 | Katman | Örnek | Sorumluluğu |
 |---|---|---|
 | Controller | `HighwayController` | HTTP'yi karşılar: URL, metot, `@Valid` ile istek doğrulama, durum kodu (201, 204...). İş kuralı içermez. |
-| DTO (istek) | `HighwayRequest` | İstemcinin gönderebileceği alanlar ve doğrulama kuralları. `id`, `active`, `createdAt` gibi sunucunun alanları burada yoktur. |
+| DTO (istek) | `HighwayRequestDto` | İstemcinin gönderebileceği alanlar ve doğrulama kuralları. `id`, `active`, `createdAt` gibi sunucunun alanları burada yoktur. |
 | Service | `HighwayService` | İş kuralları (kod benzersiz mi, kayıt var mı) ve `@Transactional` sınırı. Entity'yi DTO'ya burada çevirir. |
 | Repository | `HighwayRepository` | Veritabanı erişimi (Spring Data JPA, `existsByCode` gibi türetilmiş sorgular). |
 | Entity | `Highway` | Tablonun Java karşılığı. Setter yok; değişiklik `update(...)`, `deactivate()` gibi anlamlı metotlarla yapılır. |
-| DTO (cevap) | `HighwayResponse` | API'nin dışarı verdiği sözleşme. Entity değişse de bu ancak bilinçli olarak değişir. |
+| DTO (cevap) | `HighwayResponseDto` | API'nin dışarı verdiği sözleşme. Entity değişse de bu ancak bilinçli olarak değişir. |
 
 Kural: **Entity service'in dışına çıkmaz.** Controller yalnızca DTO görür. Böylece tablo yapısı değişince API sözleşmesi kendiliğinden bozulmaz ve istemci, sunucunun belirlemesi gereken alanları (ör. `active`) gönderemez.
 

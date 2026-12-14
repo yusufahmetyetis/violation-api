@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 
 // İstemcinin POST ve PUT'ta gönderebileceği alanlar. id, active ve createdAt sunucunun.
 @Schema(description = "Otoyol ekleme / güncelleme isteği")
-public record HighwayRequest(
+public record HighwayRequestDto(
         @Schema(description = "Kısa resmi numara", example = "O-7", maxLength = 10)
         @NotBlank(message = "kod boş olamaz") @Size(max = 10, message = "kod en fazla 10 karakter olabilir")
         String code,

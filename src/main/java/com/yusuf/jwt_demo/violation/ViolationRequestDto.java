@@ -11,7 +11,7 @@ import java.time.LocalDate;
 
 // İstemcinin POST'ta gönderebileceği alanlar. id sunucunun.
 @Schema(description = "Yeni ihlal kaydı")
-public record ViolationRequest(
+public record ViolationRequestDto(
         @Schema(description = "Araç plakası", example = "35C0001", maxLength = 15)
         @NotBlank(message = "plaka boş olamaz") @Size(max = 15, message = "plaka en fazla 15 karakter olabilir")
         String plate,

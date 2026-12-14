@@ -1,55 +1,73 @@
 package com.yusuf.jwt_demo.highway;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 // Controller'la yalnızca DTO konuşur; Entity bu sınıfın dışına çıkmaz.
-// Dönüşüm transaction içinde yapılır: ileride gişe gibi tembel yüklenen ilişkiler de güvenle okunur.
+// İş kuralları (kod normalizasyonu, active/createdAt'ı sunucunun belirlemesi) burada.
 @Service
+@RequiredArgsConstructor
 public class HighwayService {
 
     private final HighwayRepository repo;
 
-    public HighwayService(HighwayRepository repo) {
-        this.repo = repo;
+    @Transactional(readOnly = true)
+    public List<HighwayResponseDto> listActive() {
+        return repo.findByActiveTrue().stream().map(HighwayResponseDto::from).toList();
     }
 
     @Transactional(readOnly = true)
-    public List<HighwayResponse> listActive() {
-        return repo.findByActiveTrue().stream().map(HighwayResponse::from).toList();
-    }
-
-    @Transactional(readOnly = true)
-    public HighwayResponse get(Long id) {
-        return HighwayResponse.from(findOrThrow(id));
+    public HighwayResponseDto get(Long id) {
+        return HighwayResponseDto.from(findOrThrow(id));
     }
 
     @Transactional
-    public HighwayResponse create(HighwayRequest req) {
-        if (repo.existsByCode(Highway.normalizeCode(req.code()))) {
+    public HighwayResponseDto create(HighwayRequestDto req) {
+        String code = normalizeCode(req.code());
+        if (repo.existsByCode(code)) {
             throw new DuplicateHighwayCodeException();
         }
-        Highway saved = repo.save(new Highway(req.code(), req.name(), req.operator(), req.tollType()));
-        return HighwayResponse.from(saved);
+        Highway highway = new Highway();
+        applyRequest(highway, code, req);
+        highway.setActive(true);                 // yeni otoyol her zaman aktif başlar
+        highway.setCreatedAt(Instant.now());     // kullanıcı değil sunucu belirler
+        return HighwayResponseDto.from(repo.save(highway));
     }
 
     @Transactional
-    public HighwayResponse update(Long id, HighwayRequest req) {
+    public HighwayResponseDto update(Long id, HighwayRequestDto req) {
         Highway highway = findOrThrow(id);
-        if (repo.existsByCodeAndIdNot(Highway.normalizeCode(req.code()), id)) {   // kendisi hariç
+        String code = normalizeCode(req.code());
+        if (repo.existsByCodeAndIdNot(code, id)) {   // kendisi hariç
             throw new DuplicateHighwayCodeException();
         }
-        highway.update(req.code(), req.name(), req.operator(), req.tollType());
-        return HighwayResponse.from(highway);   // save() gerekmiyor: dirty checking
+        applyRequest(highway, code, req);
+        return HighwayResponseDto.from(highway);   // save() gerekmiyor: dirty checking
     }
 
     @Transactional
     public void deactivate(Long id) {
-        findOrThrow(id).deactivate();
+        findOrThrow(id).setActive(false);   // kayıt silinmez, pasife çekilir
+    }
+
+    // POST ve PUT'ta istemcinin değiştirebileceği alanlar: yalnızca bu dördü.
+    private void applyRequest(Highway highway, String code, HighwayRequestDto req) {
+        highway.setCode(code);
+        highway.setName(req.name());
+        highway.setOperator(req.operator());
+        highway.setTollType(req.tollType());
+    }
+
+    // " o-7 " → "O-7". Locale.ROOT: Türkçe locale'de "i" → "İ" olmasın.
+    private static String normalizeCode(String code) {
+        return code == null ? null : code.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
     }
 
     // İç kullanım: update ve deactivate entity'nin kendisine ihtiyaç duyar. Dışarıya açılmaz (private).

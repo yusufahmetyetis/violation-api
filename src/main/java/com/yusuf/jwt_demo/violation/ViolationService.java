@@ -19,28 +19,28 @@ public class ViolationService {
     }
 
     @Transactional(readOnly = true)
-    public List<ViolationResponse> listAll() {
-        return repo.findAll().stream().map(ViolationResponse::from).toList();
+    public List<ViolationResponseDto> listAll() {
+        return repo.findAll().stream().map(ViolationResponseDto::from).toList();
     }
 
     @Transactional(readOnly = true)
-    public Optional<ViolationResponse> findById(Long id) {
-        return repo.findById(id).map(ViolationResponse::from);
+    public Optional<ViolationResponseDto> findById(Long id) {
+        return repo.findById(id).map(ViolationResponseDto::from);
     }
 
     // Plakayı token'dan bulmak controller'ın (OwnershipChecker) işi; service Authentication görmez.
     @Transactional(readOnly = true)
-    public List<ViolationResponse> listByPlate(String plate) {
+    public List<ViolationResponseDto> listByPlate(String plate) {
         if (plate == null) {
             return List.of();   // kullanıcının kayıtlı plakası yok
         }
-        return repo.findByPlate(Violation.normalizePlate(plate)).stream().map(ViolationResponse::from).toList();
+        return repo.findByPlate(Violation.normalizePlate(plate)).stream().map(ViolationResponseDto::from).toList();
     }
 
     @Transactional
-    public ViolationResponse create(ViolationRequest req) {
+    public ViolationResponseDto create(ViolationRequestDto req) {
         Violation saved = repo.save(new Violation(req.plate(), req.date(), req.amount()));
-        return ViolationResponse.from(saved);
+        return ViolationResponseDto.from(saved);
     }
 
     // true: silindi, false: bu id ile kayıt yoktu

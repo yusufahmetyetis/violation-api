@@ -8,7 +8,7 @@ import java.util.Locale;
 
 @Entity
 @Table(name = "violations")          // schema.sql'deki tablo adı
-// Yalnızca veritabanı modeli: JSON'a çevrilmez, API sözleşmesi ViolationResponse'ta.
+// Yalnızca veritabanı modeli: JSON'a çevrilmez, API sözleşmesi ViolationResponseDto'da.
 public class Violation {
 
     @Id
@@ -38,7 +38,7 @@ public class Violation {
         return plate == null ? null : plate.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
     }
 
-    // ViolationResponse.from() ve OwnershipChecker okur
+    // ViolationResponseDto.from() ve OwnershipChecker okur
     public Long getId() { return id; }
     public String getPlate() { return plate; }
     public LocalDate getDate() { return date; }

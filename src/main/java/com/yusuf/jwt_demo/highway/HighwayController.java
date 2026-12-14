@@ -28,7 +28,7 @@ public class HighwayController {
 
     @GetMapping
     @Operation(summary = "Aktif otoyolları listele", description = "**Rol:** giriş yapmış herkes. Pasif otoyollar listede yer almaz.")
-    public List<HighwayResponse> list() {
+    public List<HighwayResponseDto> list() {
         return service.listActive();
     }
 
@@ -37,7 +37,7 @@ public class HighwayController {
     @ApiResponse(responseCode = "200", description = "Kayıt bulundu")
     @ApiResponse(responseCode = "404", description = "Bu id ile kayıt yok",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public HighwayResponse get(@Parameter(description = "Otoyol id", example = "4") @PathVariable Long id) {
+    public HighwayResponseDto get(@Parameter(description = "Otoyol id", example = "4") @PathVariable Long id) {
         return service.get(id);
     }
 
@@ -47,13 +47,13 @@ public class HighwayController {
     @ApiResponse(responseCode = "201", description = "Kayıt oluşturuldu",
             headers = @Header(name = "Location", description = "Yeni kaydın adresi",
                     schema = @Schema(type = "string", example = "/api/highways/6")),
-            content = @Content(schema = @Schema(implementation = HighwayResponse.class)))
+            content = @Content(schema = @Schema(implementation = HighwayResponseDto.class)))
     @ApiResponse(responseCode = "400", description = "Eksik/hatalı alan (ayrıntı `errors` içinde)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "Bu kod başka bir otoyolda kullanılıyor",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public ResponseEntity<HighwayResponse> create(@Valid @RequestBody HighwayRequest req) {
-        HighwayResponse saved = service.create(req);
+    public ResponseEntity<HighwayResponseDto> create(@Valid @RequestBody HighwayRequestDto req) {
+        HighwayResponseDto saved = service.create(req);
         return ResponseEntity.created(URI.create("/api/highways/" + saved.id())).body(saved);
     }
 
@@ -66,8 +66,8 @@ public class HighwayController {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "Bu kod başka bir otoyolda kullanılıyor",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public HighwayResponse update(@Parameter(description = "Otoyol id", example = "4") @PathVariable Long id,
-                          @Valid @RequestBody HighwayRequest req) {
+    public HighwayResponseDto update(@Parameter(description = "Otoyol id", example = "4") @PathVariable Long id,
+                          @Valid @RequestBody HighwayRequestDto req) {
         return service.update(id, req);
     }
 
