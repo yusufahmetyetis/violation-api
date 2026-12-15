@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,13 +19,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/highways")
 @Tag(name = "Highways", description = "Otoyollar. Her endpoint'in açıklamasında hangi rolün erişebildiği yazar.")
+@RequiredArgsConstructor   // Spring, final alanı bu constructor ile enjekte eder
 public class HighwayController {
 
     private final HighwayService service;
-
-    public HighwayController(HighwayService service) {
-        this.service = service;
-    }
 
     @GetMapping
     @Operation(summary = "Aktif otoyolları listele", description = "**Rol:** giriş yapmış herkes. Pasif otoyollar listede yer almaz.")

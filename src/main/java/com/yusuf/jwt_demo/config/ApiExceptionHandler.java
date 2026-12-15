@@ -1,8 +1,7 @@
 package com.yusuf.jwt_demo.config;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -26,10 +25,9 @@ import java.util.Map;
 // Controller katmanında oluşan hataları (400, 404, 405, 500...) ortak ErrorResponse formatına çevirir.
 // (Token yok/geçersiz 401 ve URL kuralı 403'leri controller'a gelmeden Security filtrelerinde üretilir
 //  → SecurityErrorResponses)
+@Slf4j   // "log" alanını Lombok üretir: private static final Logger log = LoggerFactory.getLogger(...)
 @RestControllerAdvice
 public class ApiExceptionHandler {
-
-    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     // @Valid başarısız: hangi alan neden hatalı, tek tek döner
     @ExceptionHandler(MethodArgumentNotValidException.class)
