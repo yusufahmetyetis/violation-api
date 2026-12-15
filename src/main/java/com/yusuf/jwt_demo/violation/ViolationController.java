@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -20,15 +21,11 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/violations")
 @Tag(name = "Violations", description = "Trafik ihlali kayıtları. Her endpoint'in açıklamasında hangi rolün erişebildiği yazar.")
+@RequiredArgsConstructor   // Spring, final alanları bu constructor ile enjekte eder
 public class ViolationController {
 
     private final ViolationService service;
     private final OwnershipChecker ownership;
-
-    public ViolationController(ViolationService service, OwnershipChecker ownership) {   // Spring enjekte eder
-        this.service = service;
-        this.ownership = ownership;
-    }
 
     @GetMapping
     @Operation(summary = "Tüm ihlalleri listele", description = "**Rol:** OPERATOR, ADMIN")
