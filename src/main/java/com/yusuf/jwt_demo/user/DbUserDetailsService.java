@@ -1,5 +1,6 @@
 package com.yusuf.jwt_demo.user;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -7,13 +8,10 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 public class DbUserDetailsService implements UserDetailsService {
 
     private final AppUserRepository repo;
-
-    public DbUserDetailsService(AppUserRepository repo) {
-        this.repo = repo;
-    }
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {

@@ -1,5 +1,6 @@
 package com.yusuf.jwt_demo.auth;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -10,13 +11,10 @@ import org.springframework.stereotype.Component;
 // JwtDecoder her istekte imza, süre ve issuer'dan SONRA bunu da çalıştırır (JwtConfig).
 // Logout edilmiş token'ın imzası ve süresi hâlâ geçerlidir; onu ancak bu kontrol yakalar.
 @Component
+@RequiredArgsConstructor
 public class RevokedTokenValidator implements OAuth2TokenValidator<Jwt> {
 
     private final TokenRevocationService revocations;
-
-    public RevokedTokenValidator(TokenRevocationService revocations) {
-        this.revocations = revocations;
-    }
 
     @Override
     public OAuth2TokenValidatorResult validate(Jwt jwt) {

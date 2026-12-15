@@ -1,9 +1,15 @@
 package com.yusuf.jwt_demo.user;
 
 import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
+// Kullanıcılar yalnızca migration ile eklenir, kod hiçbir alanı değiştirmez: setter yok.
 @Entity
 @Table(name = "users")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)   // Hibernate için; kodda new AppUser() kullanılmıyor
 public class AppUser {     // Spring'in kendi "User" sınıfıyla karışmasın diye AppUser
 
     @Id
@@ -14,12 +20,4 @@ public class AppUser {     // Spring'in kendi "User" sınıfıyla karışmasın 
     private String password;   // "{bcrypt}$2a$10$..."
     private boolean enabled;
     private String plate;
-
-    protected AppUser() { }
-
-    public Long getId() { return id; }
-    public String getUsername() { return username; }
-    public String getPassword() { return password; }
-    public boolean isEnabled() { return enabled; }
-    public String getPlate() { return plate; }
 }

@@ -1,6 +1,7 @@
 package com.yusuf.jwt_demo.config;
 
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -15,13 +16,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 
 @Configuration
+@RequiredArgsConstructor
 public class SecurityErrorResponses {
 
     private final JsonMapper json;   // Boot 4 = Jackson 3 (paket: tools.jackson)
-
-    public SecurityErrorResponses(JsonMapper json) {
-        this.json = json;
-    }
 
     // 401: kimlik yok / bozuk / süresi dolmuş
     @Bean

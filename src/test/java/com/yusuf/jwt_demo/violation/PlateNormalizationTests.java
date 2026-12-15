@@ -20,12 +20,12 @@ class PlateNormalizationTests {
             "06abc12       | 06ABC12",
     })
     void normalizes(String input, String expected) {
-        assertThat(Violation.normalizePlate(input)).isEqualTo(expected);
+        assertThat(ViolationService.normalizePlate(input)).isEqualTo(expected);
     }
 
     @Test
     void nullStaysNull() {
-        assertThat(Violation.normalizePlate(null)).isNull();
+        assertThat(ViolationService.normalizePlate(null)).isNull();
     }
 
     @Test
@@ -34,7 +34,7 @@ class PlateNormalizationTests {
         Locale original = Locale.getDefault();
         try {
             Locale.setDefault(Locale.forLanguageTag("tr-TR"));
-            assertThat(Violation.normalizePlate("34ib01")).isEqualTo("34IB01");
+            assertThat(ViolationService.normalizePlate("34ib01")).isEqualTo("34IB01");
         } finally {
             Locale.setDefault(original);
         }

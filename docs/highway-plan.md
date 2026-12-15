@@ -7,8 +7,8 @@ Alan hiyerarşisi (ileriye dönük): Otoyol → Gişe (istasyon) → Şerit → 
 
 ## Kapsam
 
-- **Var:** `highways` tablosu (Flyway), entity, enum, repository, service, controller (5 uç nokta), rol kuralları, 409 handler, entegrasyon testleri, `demo.http` / Postman istekleri.
-- **Yok:** gişe/şerit/geçiş uç noktaları, tarife, sayfalama/filtreleme.
+- **Var:** `highways` tablosu (Flyway), entity, enum, repository, service, controller (5 uç nokta), rol kuralları, 409 handler, entegrasyon testleri.
+- **Yok:** gişe/şerit/geçiş uç noktaları, tarife, sayfalama/filtreleme, Postman istekleri (şimdilik Postman kullanılmıyor).
 
 ## Yapım sırası ve her adımın kontrolü
 
@@ -19,7 +19,7 @@ flowchart TD
     A["1. Veritabanı<br/>V5 tablo, V6 örnek otoyollar"] --> B["2. Model<br/>TollType, Highway, HighwayRepository"]
     B --> C["3. İş ve API<br/>HighwayService, DuplicateHighwayCodeException, HighwayController"]
     C --> D["4. Güvenlik ve hata<br/>SecurityConfig kuralları, 409 handler"]
-    D --> E["5. Test ve demo<br/>HighwayIntegrationTests, demo.http, Postman"]
+    D --> E["5. Test<br/>HighwayIntegrationTests"]
     A -.- A2(["Kontrol: Flyway çalıştı, tablo oluştu"])
     B -.- B2(["Kontrol: uygulama hatasız açılıyor"])
     C -.- C2(["Kontrol: Swagger'da 5 uç nokta"])
@@ -43,7 +43,6 @@ src/main/resources/db/migration/
 src/main/java/com/yusuf/jwt_demo/config/SecurityConfig.java      + POST/PUT/DELETE kuralları
 src/main/java/com/yusuf/jwt_demo/config/ApiExceptionHandler.java + 409 handler
 src/test/java/com/yusuf/jwt_demo/highway/HighwayIntegrationTests.java
-demo.http, postman/                   yeni istekler
 ```
 
 **Dokunulmayacaklar:** `V1`–`V4` migration'ları (Flyway checksum tutar).
@@ -122,14 +121,14 @@ Not: `ViolationController` 404'ü gövdesiz dönüyor; Highway'de 404 de `ErrorR
 
 Testcontainers için Docker açık olmalı.
 
-## Açık kararlar (kodlamadan önce Yusuf'a sorulacak)
+## Kararlar (kodlamadan önce soruldu, verildi)
 
-- [ ] `code`, `name`, `operator` sütun uzunlukları?
-- [ ] `operator` serbest metin mi, `CHECK` ile sınırlı liste mi?
-- [ ] `active` için DB'de `DEFAULT TRUE` mu, değeri Java mı verecek?
-- [ ] `code` güncellenebilir mi, yoksa değişmez mi?
-- [ ] `GET /api/highways` pasif kayıtları da göstersin mi?
-- [ ] DELETE gerçekten silsin mi, `active=false` mı yapsın?
+- [x] `code`, `name`, `operator` sütun uzunlukları? → `code` 10, `name` 100, `operator` 100 (`HighwayRequest`'teki `@Size` ile aynı).
+- [x] `operator` serbest metin mi, `CHECK` ile sınırlı liste mi? → Serbest metin (`NOT NULL`, `CHECK` yok).
+- [x] `active` için DB'de `DEFAULT TRUE` mu, değeri Java mı verecek? → İkisi de: DB'de `DEFAULT TRUE` (V6'daki SQL eklemeleri için), uygulamada constructor `true` atar.
+- [x] `code` güncellenebilir mi, yoksa değişmez mi? → Güncellenebilir; başka bir kaydın koduyla çakışırsa 409.
+- [x] `GET /api/highways` pasif kayıtları da göstersin mi? → Hayır, liste yalnızca aktifleri gösterir; `GET /{id}` pasif kaydı da getirir.
+- [x] DELETE gerçekten silsin mi, `active=false` mı yapsın? → `active=false` yapar; zaten pasifse yine 204 (idempotent).
 
 ## Claude Code için çalışma kuralları
 

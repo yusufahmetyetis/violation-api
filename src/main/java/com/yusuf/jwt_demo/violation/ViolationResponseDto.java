@@ -10,7 +10,7 @@ import java.time.LocalDate;
 //Record olduğu için JSON'daki alan sırası buradaki sırayla aynıdır.
 
 @Schema(description = "Trafik ihlali kaydı")
-public record ViolationResponse(
+public record ViolationResponseDto(
 
         @Schema(description = "Kayıt kimliği (sunucu üretir)", example = "5",
                 requiredMode = Schema.RequiredMode.REQUIRED)
@@ -29,8 +29,8 @@ public record ViolationResponse(
         BigDecimal amount) {
 
     // Entity → DTO dönüşümü. Hangi alanların dışarı çıktığına burada karar verilir.
-    public static ViolationResponse from(Violation v) {
-        return new ViolationResponse(v.getId(), v.getPlate(), v.getDate(), v.getAmount());
+    public static ViolationResponseDto from(Violation v) {
+        return new ViolationResponseDto(v.getId(), v.getPlate(), v.getDate(), v.getAmount());
     }
 }
 
