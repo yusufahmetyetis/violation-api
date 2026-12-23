@@ -1,0 +1,297 @@
+# Otoyol geçiş simülasyonu: mimari akış tasarımı
+
+> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Bu yapıların kodu henüz yazılmadı.
+> Önceki adım: [highway-plan.md](highway-plan.md) (Otoyol, tamamlandı).
+
+## 1. Ne yapıyoruz?
+
+Bir araç otoyola bir gişeden girer, 10–20 dakika sonra başka bir gişeden çıkar. Program bu hareketleri kendisi üretir, girişle çıkışı eşleştirir ve ücretiyle birlikte kaydeder.
+
+```mermaid
+flowchart LR
+    U["Üreteç<br/>gişe cihazlarını taklit eder"] --> D["Olay defteri<br/>passage_events"]
+    D --> E["Eşleştirici<br/>olay saatine göre sıralar"]
+    T["Tarife"] --> E
+    E --> G["Geçişler<br/>passages"]
+    G --> A["API<br/>listeleme"]
+```
+
+Temel fikir: **"olayı kaydetmek" ile "yolculuğu oluşturmak" ayrı işlerdir.** Giriş bilgisi çıkıştan sonra ulaşsa bile veri kaybolmaz.
+
+### Kapsam
+
+| Var | Yok |
+|---|---|
+| Kapalı sistem: bir gişeden giriş, başka gişeden çıkış | Köprü gibi tek noktalı geçiş |
+| Gişe, şerit, araç sınıfı, tarife | Ödeme, bakiye, ceza |
+| Rastgele giriş anları, 10–20 dk yolculuk | HGS etiketi, kamera, plaka okuma |
+| Geç ulaşan giriş bilgisi | Otoyollar arası geçiş |
+| Olay defterini aylara bölme (partition) | TimescaleDB, Kafka, mikroservis |
+
+## 2. Kararlar
+
+### Verilenler
+
+| Konu | Karar |
+|---|---|
+| Simülasyon | `@Scheduled` üreteç, gerçek zamanlı çalışır |
+| Yol tipi | Yalnızca kapalı sistem (`CLOSED`) |
+| Yolculuk süresi | Araç başına 10–20 dakika arası rastgele |
+| Araç sınıfı | KGM 1–6. sınıf, enum |
+| Sonuç | Her geçiş başarılı sayılır |
+| Sırası karışan olaylar | Olay defteri + ayrı eşleştirici |
+| Olay defterinin yeri | PostgreSQL, `event_time`'a göre aylık partition |
+| Gişenin adı | `Plaza` |
+| Hata sınıfları | Tekrar eden değer için `Duplicate…Exception`, durum çelişkisi için paket başına tek `…ConflictException` |
+
+### Öneriler (onay bekliyor)
+
+| Konu | Öneri | Hangi adımdan önce |
+|---|---|---|
+| Paketler | Gişe ve şerit ayrı `plaza` paketinde (bölüm 3) | 1. Gişe |
+| Tarifesi olmayan çift | Geçiş oluşmaz, olaylar bekler, loga uyarı yazılır | 3. Tarife |
+| Plaka normalizasyonu | Mevcut `ViolationService.normalizePlate` kullanılır | 5. Olay defteri |
+| Yeni ay parçaları | Migration ile bir yıllık parça + `DEFAULT` parça | 5. Olay defteri |
+| Planlanan çıkış | Ayrı `simulated_trips` tablosu | 7. Üreteç |
+
+### Araştırılacaklar
+
+- KGM araç sınıflarının güncel tanımları.
+- Ücret gişe çiftine göre mi, mesafeye göre mi belirleniyor? İki yön aynı ücreti mi alıyor?
+
+Tarife tablosu bu araştırmadan sonra kesinleşir. Aşağıdaki hali taslaktır.
+
+## 3. Paketler ve kod düzeni
+
+Projede her konunun kendi paketi var (`auth`, `user`, `violation`, `highway`). Yeni yapılar da aynı düzeni izler:
+
+```
+highway/      Highway, TollType                       (var)
+plaza/        Plaza, Lane, LaneType
+tariff/       Tariff, VehicleClass
+passage/      PassageEvent, Passage, eşleştirici
+simulation/   üreteç, SimulatedTrip, SimulationProperties
+```
+
+**Kural: bağımlılık tek yönlüdür.** Alttaki paket üsttekini tanır, üstteki alttakini tanımaz:
+
+```
+simulation → passage → tariff → plaza → highway
+```
+
+Bu yüzden `HighwayService` gişelere bakmaz. Otoyol pasife çekildiğinde gişeleri tek tek kapatmak gerekmez: **otoyol, gişe ve şeridin üçü de aktif değilse** üreteç o şeridi seçmez.
+
+### Kodlama kuralları
+
+Mevcut Highway kodundaki düzen aynen sürer.
+
+| Katman | Görevi |
+|---|---|
+| Controller | İsteği alır, `@Valid` ile doğrular, Service'i çağırır. Kural içermez. |
+| Service | İş kuralları ve `@Transactional` burada. Dışarıya yalnızca DTO verir. |
+| Repository | Veritabanı sorguları |
+| Entity | Yalnızca veri taşır |
+| DTO | `record`: `…RequestDto` ve `…ResponseDto` |
+
+- **Lombok:** Entity'de `@Getter`, `@NoArgsConstructor` ve değişebilen alanlarda `@Setter`. Service ve Controller'da `@RequiredArgsConstructor`. Entity'de `@Data` kullanılmaz.
+- **Tablolar:** Flyway migration ile kurulur. Çalışmış migration değiştirilmez.
+- **Okunabilirlik:** Bir metot bir iş yapar ve adı ne yaptığını söyler. Yorum "ne"yi değil "neden"i anlatır. İhtiyaç doğmadan soyutlama eklenmez.
+
+## 4. Tablolar
+
+```mermaid
+erDiagram
+    highways ||--o{ plazas : "içerir"
+    plazas ||--o{ lanes : "içerir"
+    plazas ||--o{ tariffs : "giriş ve çıkış gişesi"
+    lanes ||--o{ passage_events : "olayın şeridi"
+    lanes ||--o{ passages : "giriş ve çıkış şeridi"
+    passages |o--o{ passage_events : "eşleşen olaylar"
+    lanes ||--o{ simulated_trips : "planlanan şeritler"
+```
+
+Bütün tablolarda `id` (`BIGINT IDENTITY`) bulunur.
+
+### `plazas`: gişe
+
+| Sütun | Tip | Kural |
+|---|---|---|
+| `highway_id` | `BIGINT` | `highways`'e FK |
+| `code` | `VARCHAR(20)` | Otoyol içinde benzersiz (`uk_plazas_highway_code`). `" gebze "` → `"GEBZE"` |
+| `name` | `VARCHAR(100)` | Zorunlu |
+| `active` | `BOOLEAN` | Varsayılan `TRUE` |
+| `created_at` | `TIMESTAMPTZ` | Sunucu atar |
+
+### `lanes`: şerit
+
+| Sütun | Tip | Kural |
+|---|---|---|
+| `plaza_id` | `BIGINT` | `plazas`'a FK |
+| `lane_no` | `SMALLINT` | 0'dan büyük, gişe içinde benzersiz (`uk_lanes_plaza_lane_no`) |
+| `lane_type` | `VARCHAR(10)` | `ENTRY` veya `EXIT`. Sonradan değiştirilemez |
+| `active` | `BOOLEAN` | Varsayılan `TRUE` |
+| `created_at` | `TIMESTAMPTZ` | Sunucu atar |
+
+### `tariffs`: tarife (taslak)
+
+| Sütun | Tip | Kural |
+|---|---|---|
+| `entry_plaza_id`, `exit_plaza_id` | `BIGINT` | `plazas`'a FK |
+| `vehicle_class` | `VARCHAR(10)` | `CLASS_1` … `CLASS_6` |
+| `amount` | `NUMERIC(10,2)` | 0 veya üstü |
+| `created_at` | `TIMESTAMPTZ` | Sunucu atar |
+
+Giriş gişesi, çıkış gişesi ve sınıf üçlüsü benzersizdir (`uk_tariffs_route_class`).
+
+### `passage_events`: olay defteri
+
+| Sütun | Tip | Kural |
+|---|---|---|
+| `event_uuid` | `UUID` | Olayın kimliği. Aynı olay iki kez gelirse ikincisi yok sayılır |
+| `plate` | `VARCHAR(15)` | Normalize |
+| `vehicle_class` | `VARCHAR(10)` | `CLASS_1` … `CLASS_6` |
+| `lane_id` | `BIGINT` | `lanes`'e FK. Giriş mi çıkış mı olduğu şeridin tipinden bellidir |
+| `event_time` | `TIMESTAMPTZ` | **Olayın gerçekleştiği an** |
+| `received_at` | `TIMESTAMPTZ` | **Sunucuya ulaştığı an** |
+| `status` | `VARCHAR(10)` | `PENDING`, `MATCHED`, `UNMATCHED` |
+| `passage_id` | `BIGINT` | Eşleşince dolar, `passages`'a FK |
+
+Şu an içeride olan araçlar, bu tabloda `PENDING` durumundaki giriş olaylarıdır.
+
+### `passages`: tamamlanan yolculuk
+
+| Sütun | Tip | Kural |
+|---|---|---|
+| `plate`, `vehicle_class` | | Olaydan gelir |
+| `entry_lane_id`, `entry_time` | | Zorunlu |
+| `exit_lane_id`, `exit_time` | | Zorunlu, çıkış girişten sonra |
+| `amount` | `NUMERIC(10,2)` | Tarifeden **kopyalanır**: tarife değişince eski yolculuğun ücreti değişmez |
+| `created_at` | `TIMESTAMPTZ` | Eşleştirildiği an |
+
+Yalnızca tamamlanan yolculuklar yazıldığı için yarım satır ve durum sütunu yoktur.
+
+## 5. Olay defterinin bölünmesi (partition)
+
+Uygulama tek bir `passage_events` tablosu görür. PostgreSQL satırları aylara göre ayrı parçalarda tutar ve tarih koşulu olan sorgularda yalnızca ilgili aylara bakar.
+
+```sql
+CREATE TABLE passage_events (
+    id            BIGINT GENERATED BY DEFAULT AS IDENTITY,
+    event_uuid    UUID        NOT NULL,
+    plate         VARCHAR(15) NOT NULL,
+    vehicle_class VARCHAR(10) NOT NULL,
+    lane_id       BIGINT      NOT NULL REFERENCES lanes (id),
+    event_time    TIMESTAMPTZ NOT NULL,
+    received_at   TIMESTAMPTZ NOT NULL,
+    status        VARCHAR(10) NOT NULL DEFAULT 'PENDING',
+
+    CONSTRAINT pk_passage_events PRIMARY KEY (id, event_time),
+    CONSTRAINT uk_passage_events_uuid UNIQUE (event_uuid, event_time),
+    CONSTRAINT ck_passage_events_status CHECK (status IN ('PENDING', 'MATCHED', 'UNMATCHED'))
+) PARTITION BY RANGE (event_time);
+
+CREATE TABLE passage_events_2027_01 PARTITION OF passage_events
+    FOR VALUES FROM ('2027-01-01 00:00:00+00') TO ('2027-02-01 00:00:00+00');
+
+CREATE TABLE passage_events_default PARTITION OF passage_events DEFAULT;
+
+CREATE INDEX ix_passage_events_pending ON passage_events (plate, event_time)
+    WHERE status = 'PENDING';
+```
+
+Bilinmesi gerekenler:
+
+- **Tablo baştan bölünmüş kurulur.** Normal bir tablo sonradan doğrudan bölünmüş tabloya çevrilemez.
+- **Benzersizlik kuralları `event_time`'ı içermek zorundadır.** PostgreSQL'in kuralı budur. Tekrar gönderilen olayın saati de aynı olduğu için kopya yine yakalanır.
+- **Entity sade kalır.** `id` tek başına da tekrar etmediği için Java tarafında yalnızca `@Id Long id` yazılır.
+- **Sınırlar UTC yazılır (`+00`).** Yoksa sınır, sunucunun saat dilimine göre kayar.
+- **`DEFAULT` parça emniyet kemeridir.** Parçası açılmamış ayın olayı kaybolmaz, oraya düşer. Ama o aya ait satır varken ayın parçası açılamaz, bu yüzden aylar önceden açılır.
+
+## 6. Eşleştirici
+
+Birkaç dakikada bir çalışır:
+
+1. `PENDING` olayları plakaya göre gruplar ve **`event_time`'a göre** sıralar.
+2. Bir girişin hemen ardından aynı otoyolda bir çıkış geliyorsa ikisi bir yolculuktur.
+3. Çıkış ulaştıktan sonra kısa bir süre bekler, çünkü araya girecek geç bir olay yolda olabilir.
+4. Tarifeden ücreti bulur, `passages`'a yolculuğu yazar, iki olayı `MATCHED` yapar. Üçü tek transaction'dadır.
+5. 24 saat eşleşmeyen olay `UNMATCHED` olur ve listede görünür.
+
+### Geç gelen giriş örneği
+
+| Saat | Ne olur |
+|---|---|
+| 08:30 | Araç Gebze'den girer. Cihazın bağlantısı kopuktur, bilgi ulaşmaz. |
+| 08:44 | Araç İzmit'ten çıkar. Çıkış deftere `PENDING` olarak yazılır. |
+| 09:00 | Giriş bilgisi ulaşır: `event_time` 08:30, `received_at` 09:00. |
+| Sonraki çalışma | 08:30 giriş ve 08:44 çıkış eşleşir, yolculuk yazılır. |
+
+**Bilinen sınır:** Aynı aracın iki ayrı yolculuğundan birden fazla olay aynı anda geç kalırsa yanlış eşleşme olabilir. Bekleme süresi bu riski azaltır, sıfırlamaz.
+
+## 7. Üreteç
+
+Birkaç saniyede bir çalışır ve iki iş yapar: yeni yolculuk planlar, zamanı gelen olayları deftere gönderir.
+
+| Seçim | Nasıl |
+|---|---|
+| Araç sayısı | Her çalışmada 0–3 arası |
+| Araç sınıfı | Ağırlıklı rastgele, çoğunluk otomobil |
+| Plaka | `34ABC123` biçiminde; o an içeride olan plaka seçilmez |
+| Giriş ve çıkış | Aynı otoyolun iki farklı gişesinden, aktif şeritler |
+| Yolculuk süresi | 10–20 dakika |
+| Geç bilgi | Araçların yaklaşık %10'unda giriş bilgisi çıkıştan sonra gönderilir |
+
+Plan `simulated_trips` tablosunda durur: araç, iki şerit, iki olay saati, girişin gönderileceği saat ve hangilerinin gönderildiği. Uygulama yeniden başlarsa kaldığı yerden devam eder. Gerçek bir gişe aracın ne zaman çıkacağını bilemez, bu yüzden plan olay defterine karışmaz.
+
+Üreteç tabloya doğrudan yazmaz, `passage` paketindeki Service'i çağırır. Oranlar ve süreler `SimulationProperties` ile ayardan okunur. Testlerde üreteç kapalıdır.
+
+## 8. Uç noktalar
+
+| Metot | Yol | Rol | Başarılı | Özel hatalar |
+|---|---|---|---|---|
+| GET | `/api/highways/{highwayId}/plazas` | giriş yapmış herkes | 200, aktif gişeler | 404 |
+| POST | `/api/highways/{highwayId}/plazas` | ADMIN | 201 | 404, 409: aynı kod, pasif otoyol, kapalı sistem değil |
+| GET | `/api/plazas/{id}` | giriş yapmış herkes | 200 | 404 |
+| PUT | `/api/plazas/{id}` | ADMIN | 200 | 404, 409: aynı kod |
+| DELETE | `/api/plazas/{id}` | ADMIN | 204, pasife çeker | 404, 409: aktif şeridi var |
+| GET | `/api/plazas/{plazaId}/lanes` | giriş yapmış herkes | 200, aktif şeritler | 404 |
+| POST | `/api/plazas/{plazaId}/lanes` | ADMIN | 201 | 404, 409: aynı numara, pasif gişe veya otoyol |
+| GET | `/api/lanes/{id}` | giriş yapmış herkes | 200 | 404 |
+| DELETE | `/api/lanes/{id}` | ADMIN | 204, pasife çeker | 404 |
+| GET | `/api/tariffs` | giriş yapmış herkes | 200 | |
+| POST | `/api/tariffs` | ADMIN | 201 | 404, 409: aynı tarife, farklı otoyol, aynı gişe |
+| PUT | `/api/tariffs/{id}` | ADMIN | 200, yalnızca tutar | 404 |
+| GET | `/api/passages` | OPERATOR, ADMIN | 200, sayfalı | |
+| GET | `/api/passages/{id}` | OPERATOR, ADMIN | 200 | 404 |
+| GET | `/api/passages/mine` | giriş yapmış herkes | 200, kendi plakası | |
+| GET | `/api/passage-events?status=` | OPERATOR, ADMIN | 200, sayfalı | |
+
+Giriş ve çıkış için POST uç noktası yoktur, olayları üreteç yazar.
+
+**Hata kodları:** İsteğin kendisi bozuksa **400**, adı geçen kayıt yoksa **404**, istek düzgün ama mevcut durumla çelişiyorsa **409**. Token yoksa 401, rol yetmiyorsa 403.
+
+**Güvenlikte iki tuzak:**
+
+1. `SecurityConfig`'in sonunda `anyRequest().authenticated()` var. Rol kuralı yazılmayan her POST, PUT ve DELETE giriş yapmış herkese açık kalır. Mevcut `/api/highways` kuralı `/api/highways/{id}/plazas` yolunu **kapsamaz**.
+2. `/api/passages/mine` kuralı `/api/passages/*` kuralından önce yazılır, çünkü ilk eşleşen kazanır.
+
+## 9. Para ve zaman
+
+- **Para `BigDecimal`:** `double` ile `0.1 + 0.2` tam `0.3` etmez. İki ondalıktan fazlası yuvarlanmaz, 400 ile reddedilir.
+- **Zaman `Instant`:** Saat diliminden bağımsız tek bir anı gösterir. Veritabanında `TIMESTAMPTZ`.
+
+## 10. Yapım sırası
+
+Her adımın iç sırası aynıdır: **migration → entity → repository → service → controller → güvenlik → test.** Testler yeşil olmadan sonraki adıma geçilmez.
+
+| # | Adım | Migration | Bitti sayılması için |
+|---|---|---|---|
+| 1 | Gişe | `V7__create_plazas.sql` | ADMIN ekler (201), USER ekleyemez (403), aynı kod 409 |
+| 2 | Şerit | `V8__create_lanes.sql` | Aynı numara 409, aktif şeridi olan gişe kapanmaz |
+| 3 | Tarife araştırması ve tarife | `V9__create_tariffs.sql` | Farklı otoyolların gişeleri 409, üç ondalıklı tutar 400 |
+| 4 | Örnek veri | `V10__insert_demo_plaza_network.sql` | O-4 için gişeler listeleniyor |
+| 5 | Olay defteri | `V11__create_passage_events.sql` | Olay doğru ayın parçasına düşüyor, aynı olay iki kez yazılmıyor |
+| 6 | Eşleştirici ve geçiş | `V12__create_passages.sql` (`passage_id` sütununu da ekler) | Normal ve geç gelen giriş doğru eşleşiyor, ücret tarifeyle aynı |
+| 7 | Üreteç | `V13__create_simulated_trips.sql` | Uygulama açıkken geçişler kendiliğinden oluşuyor |
+
+Test verileri `T-` ile başlar (V6'daki kural). Testcontainers için Docker açık olmalıdır.
