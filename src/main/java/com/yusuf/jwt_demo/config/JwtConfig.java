@@ -2,7 +2,7 @@ package com.yusuf.jwt_demo.config;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.yusuf.jwt_demo.auth.RevokedTokenValidator;
-import org.springframework.beans.factory.annotation.Value;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -22,13 +22,14 @@ import java.nio.charset.StandardCharsets;
 @Configuration
 public class JwtConfig {
 
-    // Token'ı kimin bastığı. AuthController bunu "iss" claim'ine yazar, decoder da bunu şart koşar.
+    // Token'ı kimin bastığı. AuthService bunu "iss" claim'ine yazar, decoder da bunu şart koşar.
     public static final String ISSUER = "jwt-demo";
 
     private final SecretKey key;
 
-    public JwtConfig(@Value("${jwt.secret}") String secret) {
-        byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
+
+    public JwtConfig(JwtProperties jwtProperties){
+        byte[] bytes = jwtProperties.secret().getBytes(StandardCharsets.UTF_8);
         // HS256 en az 256 bit (32 byte) anahtar ister. Kontrol burada olmazsa kısa secret
         // uygulama açılırken değil, ilk login'de token basılırken patlar.
         if (bytes.length < 32) {
@@ -36,6 +37,7 @@ public class JwtConfig {
                     "jwt.secret en az 32 byte olmalı (HS256), şu an " + bytes.length + " byte");
         }
         this.key = new SecretKeySpec(bytes, "HmacSHA256");
+
     }
 
     // Token BASAN: login'de kullanacağız
