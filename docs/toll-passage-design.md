@@ -42,13 +42,13 @@ Temel fikir: **"olayı kaydetmek" ile "yolculuğu oluşturmak" ayrı işlerdir.*
 | Sırası karışan olaylar | Olay defteri + ayrı eşleştirici |
 | Olay defterinin yeri | PostgreSQL, `event_time`'a göre aylık partition |
 | Gişenin adı | `Plaza` |
+| Paketler | Gişe ve şerit, `highway` altındaki `highway.plaza` paketinde (bölüm 3) |
 | Hata sınıfları | Tekrar eden değer için `Duplicate…Exception`, durum çelişkisi için paket başına tek `…ConflictException` |
 
 ### Öneriler (onay bekliyor)
 
 | Konu | Öneri | Hangi adımdan önce |
 |---|---|---|
-| Paketler | Gişe ve şerit ayrı `plaza` paketinde (bölüm 3) | 1. Gişe |
 | Tarifesi olmayan çift | Geçiş oluşmaz, olaylar bekler, loga uyarı yazılır | 3. Tarife |
 | Plaka normalizasyonu | Mevcut `ViolationService.normalizePlate` kullanılır | 5. Olay defteri |
 | Yeni ay parçaları | Migration ile bir yıllık parça + `DEFAULT` parça | 5. Olay defteri |
@@ -63,11 +63,11 @@ Tarife tablosu bu araştırmadan sonra kesinleşir. Aşağıdaki hali taslaktır
 
 ## 3. Paketler ve kod düzeni
 
-Projede her konunun kendi paketi var (`auth`, `user`, `violation`, `highway`). Yeni yapılar da aynı düzeni izler:
+Projede her konunun kendi paketi var (`auth`, `user`, `violation`, `highway`). Yeni yapılar da aynı düzeni izler. Gişe ve şerit otoyolun parçası olduğu için `highway` altında durur:
 
 ```
 highway/      Highway, TollType                       (var)
-plaza/        Plaza, Lane, LaneType
+  plaza/      Plaza, Lane, LaneType
 tariff/       Tariff, VehicleClass
 passage/      PassageEvent, Passage, eşleştirici
 simulation/   üreteç, SimulatedTrip, SimulationProperties
@@ -76,7 +76,7 @@ simulation/   üreteç, SimulatedTrip, SimulationProperties
 **Kural: bağımlılık tek yönlüdür.** Alttaki paket üsttekini tanır, üstteki alttakini tanımaz:
 
 ```
-simulation → passage → tariff → plaza → highway
+simulation → passage → tariff → highway.plaza → highway
 ```
 
 Bu yüzden `HighwayService` gişelere bakmaz. Otoyol pasife çekildiğinde gişeleri tek tek kapatmak gerekmez: **otoyol, gişe ve şeridin üçü de aktif değilse** üreteç o şeridi seçmez.
