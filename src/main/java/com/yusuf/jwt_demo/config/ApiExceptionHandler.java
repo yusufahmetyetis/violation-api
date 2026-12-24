@@ -17,6 +17,8 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import com.yusuf.jwt_demo.highway.DuplicateHighwayCodeException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import com.yusuf.jwt_demo.highway.plaza.DuplicatePlazaCodeException;
+import com.yusuf.jwt_demo.highway.plaza.PlazaConflictException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -71,11 +73,17 @@ public class ApiExceptionHandler {
     }
 
     // Service'in kendi kontrolü: "bu kod zaten var" → 409, hangi alanın çakıştığı errors içinde
-    @ExceptionHandler(DuplicateHighwayCodeException.class)
-    public ResponseEntity<ErrorResponse> duplicateHighwayCode(DuplicateHighwayCodeException e,
-                                                              HttpServletRequest request) {
+    @ExceptionHandler({DuplicateHighwayCodeException.class, DuplicatePlazaCodeException.class})
+    public ResponseEntity<ErrorResponse> duplicateCode(RuntimeException e, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(Instant.now(), 409, "Conflict",
                 "Kayıt çakışması", request.getRequestURI(), Map.of("code", e.getMessage())));
+    }
+
+    // İstek düzgün ama mevcut durumla çelişiyor (ör. pasif otoyola gişe ekleme) → 409
+    @ExceptionHandler(PlazaConflictException.class)
+    public ResponseEntity<ErrorResponse> plazaConflict(PlazaConflictException e, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of(409, "Conflict",
+                e.getMessage(), request.getRequestURI()));
     }
 
     // Son güvence: veritabanı bir kuralı reddetti (ör. iki istek aynı anda aynı kodu ekledi).
@@ -91,8 +99,12 @@ public class ApiExceptionHandler {
 
         // Tekrar eden değer → 409. Kural bizim bildiğimiz kod kuralıysa hangi alan olduğunu da söyle.
         if (kind == ConstraintViolationException.ConstraintKind.UNIQUE) {
-            Map<String, String> errors = "uk_highways_code".equals(cve.getConstraintName())
-                    ? Map.of("code", "bu kod başka bir otoyolda kullanılıyor") : null;
+            Map<String, String> errors = null;
+            if ("uk_highways_code".equals(cve.getConstraintName())) {
+                errors = Map.of("code", "bu kod başka bir otoyolda kullanılıyor");
+            } else if ("uk_plazas_highway_code".equals(cve.getConstraintName())) {
+                errors = Map.of("code", "bu kod bu otoyolda başka bir gişede kullanılıyor");
+            }
             return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(Instant.now(), 409,
                     "Conflict", "Kayıt çakışması", request.getRequestURI(), errors));
         }

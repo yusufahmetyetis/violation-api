@@ -47,6 +47,7 @@ Tablolar `src/main/resources/db/migration` altındaki dosyalarla kurulur:
 - `V4__create_revoked_tokens.sql`: logout ile iptal edilen token'ların kara listesi
 - `V5__create_highways.sql`: otoyollar tablosu (kod benzersiz, `toll_type` yalnızca `CLOSED` / `FIXED_POINT`)
 - `V6__insert_demo_highways.sql`: demo otoyollar (O-1, O-4, O-5, O-7 aktif; O-99 pasif)
+- `V7__create_plazas.sql`: gişeler tablosu (her gişe bir otoyola bağlı, kod otoyol içinde benzersiz)
 
 Flyway hangi dosyaların çalıştığını DB'deki `flyway_schema_history` tablosunda tutar ve her açılışta sadece **yeni** dosyaları çalıştırır.
 
@@ -63,9 +64,10 @@ Sadece **Docker'ın çalışıyor olması** yeterli. `docker compose up` gerekme
 - `SecurityIntegrationTests`: gerçek login → gerçek JWT → gerçek veritabanı. Rol matrisini, sahipliği (USER başkasının kaydına 403 alır), pasif hesabı, süresi dolmuş token'ı, yanlış issuer'ı, plaka normalizasyonunu ve hata formatını test eder.
 - `LogoutIntegrationTests`: logout → 204, iptal edilmiş token → 401, tekrar login olunca yeni token çalışır, diğer kullanıcılar ve aynı kullanıcının başka token'ları etkilenmez, süresi dolmuş kayıtlar temizlenir.
 - `HighwayIntegrationTests`: otoyol uç noktaları. ADMIN ekler (201 + `Location`), OPERATOR/USER yazamaz (403), aynı kod ikinci kez eklenemez (409), eksik alan 400, olmayan id 404, kod güncelleme, DELETE'in kaydı silmeyip pasife çekmesi.
+- `PlazaIntegrationTests`: gişe uç noktaları. ADMIN ekler (201), OPERATOR/USER ekleyemez (403), aynı kod, pasif otoyol ve kapalı sistem olmayan otoyol 409, boş kod 400, olmayan otoyol 404, kod güncelleme, DELETE'in pasife çekmesi.
 - `PlateNormalizationTests`: plaka kuralı için birim testleri (Türkçe locale dahil).
 
-GitHub'da her push'ta ve PR'da aynı testler otomatik olarak çalışır (`.github/workflows/ci.yml`).
+GitHub'da `main`'e her push'ta ve `main`'e açılan PR'larda aynı testler otomatik olarak çalışır (`.github/workflows/ci.yml`).
 
 ## API'yi başka bir geliştirici nasıl kullanır?
 
@@ -112,14 +114,19 @@ Swagger dokümanı koddaki anotasyonlardan üretilir; kod değişince doküman d
 | POST | `/api/highways` | ADMIN |
 | PUT | `/api/highways/{id}` | ADMIN |
 | DELETE | `/api/highways/{id}` | ADMIN (kaydı silmez, `active=false` yapar; tekrar çağrılırsa yine 204) |
+| GET | `/api/highways/{highwayId}/plazas` | giriş yapmış herkes (yalnızca aktif gişeler) |
+| POST | `/api/highways/{highwayId}/plazas` | ADMIN (otoyol aktif ve `CLOSED` olmalı) |
+| GET | `/api/plazas/{id}` | giriş yapmış herkes (pasif kayıt da görülür) |
+| PUT | `/api/plazas/{id}` | ADMIN (gişenin otoyolu değişmez) |
+| DELETE | `/api/plazas/{id}` | ADMIN (kaydı silmez, `active=false` yapar) |
 
-Hatalar tek formatta döner (`ErrorResponse`): **400** eksik/hatalı alan (`errors` alanında ayrıntı), **401** token yok/geçersiz/süresi dolmuş/iptal edilmiş, **403** rol yetersiz ya da kayıt size ait değil, **404** kayıt yok (otoyol), **409** otoyol kodu başka bir kayıtta kullanılıyor (`errors.code`).
+Hatalar tek formatta döner (`ErrorResponse`): **400** eksik/hatalı alan (`errors` alanında ayrıntı), **401** token yok/geçersiz/süresi dolmuş/iptal edilmiş, **403** rol yetersiz ya da kayıt size ait değil, **404** kayıt yok (otoyol, gişe), **409** otoyol ya da gişe kodu başka bir kayıtta kullanılıyor (`errors.code`) veya otoyol gişe eklemeye uygun değil (`message`).
 
-Not: Violation uç noktaları 404'ü gövdesiz döner (API'nin ilk sürümündeki davranış korundu); Highway'de 404 de `ErrorResponse` formatındadır.
+Not: Violation uç noktaları 404'ü gövdesiz döner (API'nin ilk sürümündeki davranış korundu); Highway ve Plaza'da 404 de `ErrorResponse` formatındadır.
 
 ## Kod yapısı (katmanlar)
 
-Her alan (`violation`, `highway`) aynı katmanlarla yazılır. İstek yukarıdan aşağı akar, her katmanın tek bir sorumluluğu vardır:
+Her alan (`violation`, `highway`, `highway.plaza`) aynı katmanlarla yazılır. İstek yukarıdan aşağı akar, her katmanın tek bir sorumluluğu vardır:
 
 | Katman | Örnek | Sorumluluğu |
 |---|---|---|
@@ -127,7 +134,7 @@ Her alan (`violation`, `highway`) aynı katmanlarla yazılır. İstek yukarıdan
 | DTO (istek) | `HighwayRequestDto` | İstemcinin gönderebileceği alanlar ve doğrulama kuralları. `id`, `active`, `createdAt` gibi sunucunun alanları burada yoktur. |
 | Service | `HighwayService` | İş kuralları (kod benzersiz mi, kayıt var mı) ve `@Transactional` sınırı. Entity'yi DTO'ya burada çevirir. |
 | Repository | `HighwayRepository` | Veritabanı erişimi (Spring Data JPA, `existsByCode` gibi türetilmiş sorgular). |
-| Entity | `Highway` | Tablonun Java karşılığı. Setter yok; değişiklik `update(...)`, `deactivate()` gibi anlamlı metotlarla yapılır. |
+| Entity | `Highway` | Tablonun Java karşılığı. Yalnızca veri taşır, kurallar Service'tedir. `id` alanının setter'ı yoktur. |
 | DTO (cevap) | `HighwayResponseDto` | API'nin dışarı verdiği sözleşme. Entity değişse de bu ancak bilinçli olarak değişir. |
 
 Kural: **Entity service'in dışına çıkmaz.** Controller yalnızca DTO görür. Böylece tablo yapısı değişince API sözleşmesi kendiliğinden bozulmaz ve istemci, sunucunun belirlemesi gereken alanları (ör. `active`) gönderemez.
@@ -148,7 +155,7 @@ Logout **sadece gönderilen token'ı** iptal eder. Kullanıcının başka cihazl
 ## Elle test
 
 - İstekleri denemek için Swagger UI kullanılır (yukarıdaki "API'yi başka bir geliştirici nasıl kullanır?" bölümü).
-- Veriyi görmek: `docker exec -it violation-db psql -U jwtdemo -c "SELECT * FROM violations;"` (otoyollar için `highways`)
+- Veriyi görmek: `docker exec -it violation-db psql -U jwtdemo -c "SELECT * FROM violations;"` (otoyollar için `highways`, gişeler için `plazas`)
 
 ## Demo sınırları
 
