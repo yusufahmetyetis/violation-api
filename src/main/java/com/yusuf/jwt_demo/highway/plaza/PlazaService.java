@@ -20,6 +20,7 @@ public class PlazaService {
 
     private final PlazaRepository plazaRepo;
     private final HighwayRepository highwayRepo;
+    private final LaneRepository laneRepo;
 
     @Transactional(readOnly = true)
     public List<PlazaResponseDto> listActive(Long highwayId) {
@@ -65,7 +66,9 @@ public class PlazaService {
 
     @Transactional
     public void deactivate(Long id) {
-        findPlazaOrThrow(id).setActive(false);   // kayıt silinmez, pasife çekilir
+        Plaza plaza = findPlazaOrThrow(id);
+        requireNoActiveLanes(id);
+        plaza.setActive(false);   // kayıt silinmez, pasife çekilir
     }
 
     // Gişe yalnızca aktif ve kapalı sistem bir otoyola eklenebilir.
@@ -75,6 +78,13 @@ public class PlazaService {
         }
         if (highway.getTollType() != TollType.CLOSED) {
             throw new PlazaConflictException("Yalnızca kapalı sistem otoyola gişe eklenebilir");
+        }
+    }
+
+    // Önce şeritler kapatılır, sonra gişe.
+    private void requireNoActiveLanes(Long plazaId) {
+        if (laneRepo.existsByPlazaIdAndActiveTrue(plazaId)) {
+            throw new PlazaConflictException("Aktif şeridi olan gişe kapatılamaz");
         }
     }
 
