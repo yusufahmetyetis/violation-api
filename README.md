@@ -48,6 +48,7 @@ Tablolar `src/main/resources/db/migration` altındaki dosyalarla kurulur:
 - `V5__create_highways.sql`: otoyollar tablosu (kod benzersiz, `toll_type` yalnızca `CLOSED` / `FIXED_POINT`)
 - `V6__insert_demo_highways.sql`: demo otoyollar (O-1, O-4, O-5, O-7 aktif; O-99 pasif)
 - `V7__create_plazas.sql`: gişeler tablosu (her gişe bir otoyola bağlı, kod otoyol içinde benzersiz)
+- `V8__create_lanes.sql`: şeritler tablosu (her şerit bir gişeye bağlı, numara 0'dan büyük ve gişe içinde benzersiz, `lane_type` yalnızca `ENTRY` / `EXIT`)
 
 Flyway hangi dosyaların çalıştığını DB'deki `flyway_schema_history` tablosunda tutar ve her açılışta sadece **yeni** dosyaları çalıştırır.
 
@@ -65,6 +66,7 @@ Sadece **Docker'ın çalışıyor olması** yeterli. `docker compose up` gerekme
 - `LogoutIntegrationTests`: logout → 204, iptal edilmiş token → 401, tekrar login olunca yeni token çalışır, diğer kullanıcılar ve aynı kullanıcının başka token'ları etkilenmez, süresi dolmuş kayıtlar temizlenir.
 - `HighwayIntegrationTests`: otoyol uç noktaları. ADMIN ekler (201 + `Location`), OPERATOR/USER yazamaz (403), aynı kod ikinci kez eklenemez (409), eksik alan 400, olmayan id 404, kod güncelleme, DELETE'in kaydı silmeyip pasife çekmesi.
 - `PlazaIntegrationTests`: gişe uç noktaları. ADMIN ekler (201), OPERATOR/USER ekleyemez (403), aynı kod, pasif otoyol ve kapalı sistem olmayan otoyol 409, boş kod 400, olmayan otoyol 404, kod güncelleme, DELETE'in pasife çekmesi.
+- `LaneIntegrationTests`: şerit uç noktaları. ADMIN ekler (201 + `Location`), OPERATOR/USER yazamaz (403), okuma giriş ister (401), aynı numara aynı gişede 409 ama başka gişede serbest, geçersiz numara/tip 400, olmayan gişe ya da şerit 404, pasif gişe ya da otoyol 409, aktif şeridi olan gişe kapanmaz (409), DELETE'in pasife çekmesi.
 - `PlateNormalizationTests`: plaka kuralı için birim testleri (Türkçe locale dahil).
 
 GitHub'da `main`'e her push'ta ve `main`'e açılan PR'larda aynı testler otomatik olarak çalışır (`.github/workflows/ci.yml`).
@@ -118,15 +120,21 @@ Swagger dokümanı koddaki anotasyonlardan üretilir; kod değişince doküman d
 | POST | `/api/highways/{highwayId}/plazas` | ADMIN (otoyol aktif ve `CLOSED` olmalı) |
 | GET | `/api/plazas/{id}` | giriş yapmış herkes (pasif kayıt da görülür) |
 | PUT | `/api/plazas/{id}` | ADMIN (gişenin otoyolu değişmez) |
-| DELETE | `/api/plazas/{id}` | ADMIN (kaydı silmez, `active=false` yapar) |
+| DELETE | `/api/plazas/{id}` | ADMIN (kaydı silmez, `active=false` yapar; aktif şeridi varsa 409) |
+| GET | `/api/plazas/{plazaId}/lanes` | giriş yapmış herkes (yalnızca aktif şeritler, numara sırasıyla) |
+| POST | `/api/plazas/{plazaId}/lanes` | ADMIN (gişe ve otoyolu aktif olmalı) |
+| GET | `/api/lanes/{id}` | giriş yapmış herkes (pasif kayıt da görülür) |
+| DELETE | `/api/lanes/{id}` | ADMIN (kaydı silmez, `active=false` yapar) |
 
-Hatalar tek formatta döner (`ErrorResponse`): **400** eksik/hatalı alan (`errors` alanında ayrıntı), **401** token yok/geçersiz/süresi dolmuş/iptal edilmiş, **403** rol yetersiz ya da kayıt size ait değil, **404** kayıt yok (otoyol, gişe), **409** otoyol ya da gişe kodu başka bir kayıtta kullanılıyor (`errors.code`) veya otoyol gişe eklemeye uygun değil (`message`).
+Şerit için PUT yoktur: numara ve tip (`ENTRY` / `EXIT`) sonradan değiştirilemez. Pasife çekilen şeridin numarası aynı gişede yeniden kullanılamaz. Gişeyi kapatmak için önce şeritleri pasife çekilir.
 
-Not: Violation uç noktaları 404'ü gövdesiz döner (API'nin ilk sürümündeki davranış korundu); Highway ve Plaza'da 404 de `ErrorResponse` formatındadır.
+Hatalar tek formatta döner (`ErrorResponse`): **400** eksik/hatalı alan (`errors` alanında ayrıntı), **401** token yok/geçersiz/süresi dolmuş/iptal edilmiş, **403** rol yetersiz ya da kayıt size ait değil, **404** kayıt yok (otoyol, gişe, şerit), **409** istek mevcut durumla çelişiyor: otoyol ya da gişe kodu (`errors.code`) veya şerit numarası (`errors.laneNo`) başka bir kayıtta kullanılıyor, otoyol gişe eklemeye uygun değil, gişe ya da otoyolu pasif olduğu için şerit eklenemiyor, gişenin aktif şeridi var (`message`).
+
+Not: Violation uç noktaları 404'ü gövdesiz döner (API'nin ilk sürümündeki davranış korundu); Highway, Plaza ve Lane'de 404 de `ErrorResponse` formatındadır.
 
 ## Kod yapısı (katmanlar)
 
-Her alan (`violation`, `highway`, `highway.plaza`) aynı katmanlarla yazılır. İstek yukarıdan aşağı akar, her katmanın tek bir sorumluluğu vardır:
+Her alan (`violation`, `highway`, `highway.plaza`) aynı katmanlarla yazılır. Gişe ve şerit birlikte `highway.plaza` paketindedir; `highway` paketi onları tanımaz. İstek yukarıdan aşağı akar, her katmanın tek bir sorumluluğu vardır:
 
 | Katman | Örnek | Sorumluluğu |
 |---|---|---|
@@ -155,7 +163,7 @@ Logout **sadece gönderilen token'ı** iptal eder. Kullanıcının başka cihazl
 ## Elle test
 
 - İstekleri denemek için Swagger UI kullanılır (yukarıdaki "API'yi başka bir geliştirici nasıl kullanır?" bölümü).
-- Veriyi görmek: `docker exec -it violation-db psql -U jwtdemo -c "SELECT * FROM violations;"` (otoyollar için `highways`, gişeler için `plazas`)
+- Veriyi görmek: `docker exec -it violation-db psql -U jwtdemo -c "SELECT * FROM violations;"` (otoyollar için `highways`, gişeler için `plazas`, şeritler için `lanes`)
 
 ## Demo sınırları
 

@@ -82,6 +82,8 @@ public class PlazaController {
     @ApiResponse(responseCode = "204", description = "Pasife çekildi (gövde yok)")
     @ApiResponse(responseCode = "404", description = "Bu id ile kayıt yok",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Gişenin aktif şeridi var, önce şeritler pasife çekilmeli",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public ResponseEntity<Void> deactivate(@Parameter(description = "Gişe id", example = "1") @PathVariable Long id) {
         service.deactivate(id);
         return ResponseEntity.noContent().build();
