@@ -40,6 +40,10 @@ Temel fikir: **"olayı kaydetmek" ile "yolculuğu oluşturmak" ayrı işlerdir.*
 | Araç sınıfı | KGM 1–6. sınıf, enum |
 | Sonuç | Her geçiş başarılı sayılır |
 | Ücretin bulunması | Giriş gişesi, çıkış gişesi ve araç sınıfına göre hazır fiyat tutan tarife tablosu. Mesafeden hesap yapılmaz (28.12.2026) |
+| İki yönün ücreti | Her yön ayrı satırdır (Gebze→İzmit ve İzmit→Gebze). Örnek veride iki yöne aynı fiyat yazılır (28.12.2026) |
+| Kullanılacak gişeler | Şimdilik yalnızca iki gişe: araç birinden girer, diğerinden çıkar. Tablolar daha fazla gişeye açıktır (28.12.2026) |
+| Tarifesi olmayan çift | Geçiş oluşmaz, olaylar bekler, loga uyarı yazılır. Fiyat 24 saat içinde girilirse geçiş sonraki çalışmada oluşur (28.12.2026) |
+| Fiyat değişikliği | Tabloda yalnızca güncel fiyat durur, zam gelince tutar güncellenir. Fiyat geçmişi saklanmaz (28.12.2026) |
 | Sırası karışan olaylar | Olay defteri + ayrı eşleştirici |
 | Olay defterinin yeri | PostgreSQL, `event_time`'a göre aylık partition |
 | Gişenin adı | `Plaza` |
@@ -50,7 +54,6 @@ Temel fikir: **"olayı kaydetmek" ile "yolculuğu oluşturmak" ayrı işlerdir.*
 
 | Konu | Öneri | Hangi adımdan önce |
 |---|---|---|
-| Tarifesi olmayan çift | Geçiş oluşmaz, olaylar bekler, loga uyarı yazılır | 3. Tarife |
 | Plaka normalizasyonu | Mevcut `ViolationService.normalizePlate` kullanılır | 5. Olay defteri |
 | Yeni ay parçaları | Migration ile bir yıllık parça + `DEFAULT` parça | 5. Olay defteri |
 | Planlanan çıkış | Ayrı `simulated_trips` tablosu | 7. Üreteç |
@@ -153,7 +156,7 @@ Bütün tablolarda `id` (`BIGINT IDENTITY`) bulunur.
 | `active` | `BOOLEAN` | Varsayılan `TRUE` |
 | `created_at` | `TIMESTAMPTZ` | Sunucu atar |
 
-### `tariffs`: tarife (taslak)
+### `tariffs`: tarife
 
 | Sütun | Tip | Kural |
 |---|---|---|
@@ -162,7 +165,9 @@ Bütün tablolarda `id` (`BIGINT IDENTITY`) bulunur.
 | `amount` | `NUMERIC(10,2)` | 0 veya üstü |
 | `created_at` | `TIMESTAMPTZ` | Sunucu atar |
 
-Giriş gişesi, çıkış gişesi ve sınıf üçlüsü benzersizdir (`uk_tariffs_route_class`).
+Giriş gişesi, çıkış gişesi ve sınıf üçlüsü benzersizdir (`uk_tariffs_route_class`). Her yön ayrı satır olduğu için iki gişe arasında 2 yön × 6 sınıf = 12 satır bulunur.
+
+**Bilinen sınır:** Fiyat değişmeden önce çıkan ama değiştikten sonra eşleştirilen araca yeni fiyat yazılır. Demo için kabul edildi.
 
 ### `passage_events`: olay defteri
 
@@ -235,7 +240,7 @@ Birkaç dakikada bir çalışır:
 1. `PENDING` olayları plakaya göre gruplar ve **`event_time`'a göre** sıralar.
 2. Bir girişin hemen ardından aynı otoyolda bir çıkış geliyorsa ikisi bir yolculuktur.
 3. Çıkış ulaştıktan sonra kısa bir süre bekler, çünkü araya girecek geç bir olay yolda olabilir.
-4. Tarifeden ücreti bulur, `passages`'a yolculuğu yazar, iki olayı `MATCHED` yapar. Üçü tek transaction'dadır.
+4. Tarifeden ücreti bulur (yoksa geçiş yazmaz, olayları `PENDING` bırakır ve loga uyarı yazar), `passages`'a yolculuğu yazar, iki olayı `MATCHED` yapar. Üçü tek transaction'dadır.
 5. 24 saat eşleşmeyen olay `UNMATCHED` olur ve listede görünür.
 
 ### Geç gelen giriş örneği
