@@ -1,6 +1,6 @@
 # Otoyol geçiş simülasyonu: mimari akış tasarımı
 
-> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Gişe (`Plaza`), Şerit (`Lane`) ve Tarife (`Tariff`) tamamlandı; sıradaki adım Örnek veri. Diğer yapıların kodu henüz yazılmadı.
+> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Gişe (`Plaza`), Şerit (`Lane`), Tarife (`Tariff`) ve Örnek veri (V10) tamamlandı; sıradaki adım Olay defteri. Diğer yapıların kodu henüz yazılmadı.
 > Önceki adım: [highway-plan.md](highway-plan.md) (Otoyol, tamamlandı).
 
 ## 1. Ne yapıyoruz?
@@ -42,6 +42,7 @@ Temel fikir: **"olayı kaydetmek" ile "yolculuğu oluşturmak" ayrı işlerdir.*
 | Ücretin bulunması | Giriş gişesi, çıkış gişesi ve araç sınıfına göre hazır fiyat tutan tarife tablosu. Mesafeden hesap yapılmaz (28.12.2026) |
 | İki yönün ücreti | Her yön ayrı satırdır (Gebze→İzmit ve İzmit→Gebze). Örnek veride iki yöne aynı fiyat yazılır (28.12.2026) |
 | Kullanılacak gişeler | Şimdilik yalnızca iki gişe: araç birinden girer, diğerinden çıkar. Tablolar daha fazla gişeye açıktır (28.12.2026) |
+| Örnek ağdaki şeritler | Her gişede 2 giriş (1, 2) ve 2 çıkış (3, 4) şeridi. Biri pasife çekilse de gişe çalışmaya devam eder (28.12.2026) |
 | Tarifesi olmayan çift | Geçiş oluşmaz, olaylar bekler, loga uyarı yazılır. Fiyat 24 saat içinde girilirse geçiş sonraki çalışmada oluşur (28.12.2026) |
 | Fiyat değişikliği | Tabloda yalnızca güncel fiyat durur, zam gelince tutar güncellenir. Fiyat geçmişi saklanmaz (28.12.2026) |
 | Pasif gişe veya otoyol | Yeni tarife eklenemez (409). Var olan tarifenin tutarı güncellenebilir ve listede kalır (28.12.2026) |

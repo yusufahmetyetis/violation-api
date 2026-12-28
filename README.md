@@ -50,6 +50,7 @@ Tablolar `src/main/resources/db/migration` altındaki dosyalarla kurulur:
 - `V7__create_plazas.sql`: gişeler tablosu (her gişe bir otoyola bağlı, kod otoyol içinde benzersiz)
 - `V8__create_lanes.sql`: şeritler tablosu (her şerit bir gişeye bağlı, numara 0'dan büyük ve gişe içinde benzersiz, `lane_type` yalnızca `ENTRY` / `EXIT`)
 - `V9__create_tariffs.sql`: tarifeler tablosu (giriş gişesi + çıkış gişesi + araç sınıfı benzersiz, iki gişe farklı, tutar 0 veya üstü)
+- `V10__insert_demo_plaza_network.sql`: O-4 için örnek gişe ağı (Gebze ve Doğu İzmit; her gişede 2 giriş + 2 çıkış şeridi; 2 yön × 6 sınıf = 12 tarife)
 
 Flyway hangi dosyaların çalıştığını DB'deki `flyway_schema_history` tablosunda tutar ve her açılışta sadece **yeni** dosyaları çalıştırır.
 
@@ -69,6 +70,7 @@ Sadece **Docker'ın çalışıyor olması** yeterli. `docker compose up` gerekme
 - `PlazaIntegrationTests`: gişe uç noktaları. ADMIN ekler (201), OPERATOR/USER ekleyemez (403), aynı kod, pasif otoyol ve kapalı sistem olmayan otoyol 409, boş kod 400, olmayan otoyol 404, kod güncelleme, DELETE'in pasife çekmesi.
 - `LaneIntegrationTests`: şerit uç noktaları. ADMIN ekler (201 + `Location`), OPERATOR/USER yazamaz (403), okuma giriş ister (401), aynı numara aynı gişede 409 ama başka gişede serbest, geçersiz numara/tip 400, olmayan gişe ya da şerit 404, pasif gişe ya da otoyol 409, aktif şeridi olan gişe kapanmaz (409), DELETE'in pasife çekmesi.
 - `TariffIntegrationTests`: tarife uç noktaları. ADMIN ekler (201 + `Location`) ve tutarı günceller (200), OPERATOR/USER yazamaz (403), okuma giriş ister (401), ters yön ayrı tarife olarak eklenir, negatif ya da üç ondalıklı tutar 400, olmayan gişe ya da tarife 404, aynı tarife, aynı gişe, farklı otoyollar, pasif gişe ya da otoyol 409.
+- `DemoNetworkIntegrationTests`: V10'daki örnek ağ. O-4'ün iki gişesi, şeritleri ve iki yöndeki 12 tarifesi doğru listeleniyor.
 - `PlateNormalizationTests`: plaka kuralı için birim testleri (Türkçe locale dahil).
 
 GitHub'da `main`'e her push'ta ve `main`'e açılan PR'larda aynı testler otomatik olarak çalışır (`.github/workflows/ci.yml`).
