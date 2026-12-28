@@ -49,6 +49,7 @@ Tablolar `src/main/resources/db/migration` altındaki dosyalarla kurulur:
 - `V6__insert_demo_highways.sql`: demo otoyollar (O-1, O-4, O-5, O-7 aktif; O-99 pasif)
 - `V7__create_plazas.sql`: gişeler tablosu (her gişe bir otoyola bağlı, kod otoyol içinde benzersiz)
 - `V8__create_lanes.sql`: şeritler tablosu (her şerit bir gişeye bağlı, numara 0'dan büyük ve gişe içinde benzersiz, `lane_type` yalnızca `ENTRY` / `EXIT`)
+- `V9__create_tariffs.sql`: tarifeler tablosu (giriş gişesi + çıkış gişesi + araç sınıfı benzersiz, iki gişe farklı, tutar 0 veya üstü)
 
 Flyway hangi dosyaların çalıştığını DB'deki `flyway_schema_history` tablosunda tutar ve her açılışta sadece **yeni** dosyaları çalıştırır.
 
@@ -67,6 +68,7 @@ Sadece **Docker'ın çalışıyor olması** yeterli. `docker compose up` gerekme
 - `HighwayIntegrationTests`: otoyol uç noktaları. ADMIN ekler (201 + `Location`), OPERATOR/USER yazamaz (403), aynı kod ikinci kez eklenemez (409), eksik alan 400, olmayan id 404, kod güncelleme, DELETE'in kaydı silmeyip pasife çekmesi.
 - `PlazaIntegrationTests`: gişe uç noktaları. ADMIN ekler (201), OPERATOR/USER ekleyemez (403), aynı kod, pasif otoyol ve kapalı sistem olmayan otoyol 409, boş kod 400, olmayan otoyol 404, kod güncelleme, DELETE'in pasife çekmesi.
 - `LaneIntegrationTests`: şerit uç noktaları. ADMIN ekler (201 + `Location`), OPERATOR/USER yazamaz (403), okuma giriş ister (401), aynı numara aynı gişede 409 ama başka gişede serbest, geçersiz numara/tip 400, olmayan gişe ya da şerit 404, pasif gişe ya da otoyol 409, aktif şeridi olan gişe kapanmaz (409), DELETE'in pasife çekmesi.
+- `TariffIntegrationTests`: tarife uç noktaları. ADMIN ekler (201 + `Location`) ve tutarı günceller (200), OPERATOR/USER yazamaz (403), okuma giriş ister (401), ters yön ayrı tarife olarak eklenir, negatif ya da üç ondalıklı tutar 400, olmayan gişe ya da tarife 404, aynı tarife, aynı gişe, farklı otoyollar, pasif gişe ya da otoyol 409.
 - `PlateNormalizationTests`: plaka kuralı için birim testleri (Türkçe locale dahil).
 
 GitHub'da `main`'e her push'ta ve `main`'e açılan PR'larda aynı testler otomatik olarak çalışır (`.github/workflows/ci.yml`).
@@ -125,16 +127,21 @@ Swagger dokümanı koddaki anotasyonlardan üretilir; kod değişince doküman d
 | POST | `/api/plazas/{plazaId}/lanes` | ADMIN (gişe ve otoyolu aktif olmalı) |
 | GET | `/api/lanes/{id}` | giriş yapmış herkes (pasif kayıt da görülür) |
 | DELETE | `/api/lanes/{id}` | ADMIN (kaydı silmez, `active=false` yapar) |
+| GET | `/api/tariffs` | giriş yapmış herkes (bütün tarifeler) |
+| POST | `/api/tariffs` | ADMIN (iki gişe aynı otoyolda ve farklı olmalı; gişeler ve otoyol aktif olmalı) |
+| PUT | `/api/tariffs/{id}` | ADMIN (yalnızca tutar değişir) |
 
 Şerit için PUT yoktur: numara ve tip (`ENTRY` / `EXIT`) sonradan değiştirilemez. Pasife çekilen şeridin numarası aynı gişede yeniden kullanılamaz. Gişeyi kapatmak için önce şeritleri pasife çekilir.
 
-Hatalar tek formatta döner (`ErrorResponse`): **400** eksik/hatalı alan (`errors` alanında ayrıntı), **401** token yok/geçersiz/süresi dolmuş/iptal edilmiş, **403** rol yetersiz ya da kayıt size ait değil, **404** kayıt yok (otoyol, gişe, şerit), **409** istek mevcut durumla çelişiyor: otoyol ya da gişe kodu (`errors.code`) veya şerit numarası (`errors.laneNo`) başka bir kayıtta kullanılıyor, otoyol gişe eklemeye uygun değil, gişe ya da otoyolu pasif olduğu için şerit eklenemiyor, gişenin aktif şeridi var (`message`).
+Tarifede her yön ayrı kayıttır: Gebze→İzmit ve İzmit→Gebze için iki ayrı POST gerekir. Tabloda yalnızca güncel fiyat durur, geçmiş saklanmaz. Tutarda ikiden fazla ondalık yuvarlanmaz, 400 ile reddedilir. Gişesi sonradan pasife çekilen tarife listede kalır ve tutarı güncellenebilir.
 
-Not: Violation uç noktaları 404'ü gövdesiz döner (API'nin ilk sürümündeki davranış korundu); Highway, Plaza ve Lane'de 404 de `ErrorResponse` formatındadır.
+Hatalar tek formatta döner (`ErrorResponse`): **400** eksik/hatalı alan (`errors` alanında ayrıntı), **401** token yok/geçersiz/süresi dolmuş/iptal edilmiş, **403** rol yetersiz ya da kayıt size ait değil, **404** kayıt yok (otoyol, gişe, şerit, tarife), **409** istek mevcut durumla çelişiyor: otoyol ya da gişe kodu (`errors.code`) veya şerit numarası (`errors.laneNo`) başka bir kayıtta kullanılıyor, otoyol gişe eklemeye uygun değil, gişe ya da otoyolu pasif olduğu için şerit eklenemiyor, gişenin aktif şeridi var, aynı tarife zaten var, tarifenin gişeleri uygun değil (`message`).
+
+Not: Violation uç noktaları 404'ü gövdesiz döner (API'nin ilk sürümündeki davranış korundu); Highway, Plaza, Lane ve Tariff'te 404 de `ErrorResponse` formatındadır.
 
 ## Kod yapısı (katmanlar)
 
-Her alan (`violation`, `highway`, `highway.plaza`) aynı katmanlarla yazılır. Gişe ve şerit birlikte `highway.plaza` paketindedir; `highway` paketi onları tanımaz. İstek yukarıdan aşağı akar, her katmanın tek bir sorumluluğu vardır:
+Her alan (`violation`, `highway`, `highway.plaza`, `tariff`) aynı katmanlarla yazılır. Gişe ve şerit birlikte `highway.plaza` paketindedir; `highway` paketi onları tanımaz. `tariff` paketi `highway.plaza`'yı tanır, tersi olmaz. İstek yukarıdan aşağı akar, her katmanın tek bir sorumluluğu vardır:
 
 | Katman | Örnek | Sorumluluğu |
 |---|---|---|
@@ -163,7 +170,7 @@ Logout **sadece gönderilen token'ı** iptal eder. Kullanıcının başka cihazl
 ## Elle test
 
 - İstekleri denemek için Swagger UI kullanılır (yukarıdaki "API'yi başka bir geliştirici nasıl kullanır?" bölümü).
-- Veriyi görmek: `docker exec -it violation-db psql -U jwtdemo -c "SELECT * FROM violations;"` (otoyollar için `highways`, gişeler için `plazas`, şeritler için `lanes`)
+- Veriyi görmek: `docker exec -it violation-db psql -U jwtdemo -c "SELECT * FROM violations;"` (otoyollar için `highways`, gişeler için `plazas`, şeritler için `lanes`, tarifeler için `tariffs`)
 
 ## Demo sınırları
 
@@ -183,5 +190,5 @@ Bu proje bir öğrenme demosu. Aşağıdakiler bilinçli olarak kapsam dışınd
 - Login'de hız sınırı ya da hesap kilitleme yok, yani brute-force denemelerine açık. Demo parolaları (`admin123` vb.) bilerek basit tutuldu.
 
 **Ölçeklenme**
-- Liste endpoint'lerinde sayfalama yok. `GET /api/violations` ve `GET /api/highways` bütün tabloyu döner.
+- Liste endpoint'lerinde sayfalama yok. `GET /api/violations`, `GET /api/highways` ve `GET /api/tariffs` bütün tabloyu döner.
 - `GET /api/admin/users` her kullanıcının rolleri için ayrı bir sorgu çalıştırıyor (N+1). Az kullanıcıyla sorun değil, ama gerçek veride tek bir join sorgusu gerekir.

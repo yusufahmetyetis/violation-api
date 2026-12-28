@@ -20,6 +20,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import com.yusuf.jwt_demo.highway.plaza.DuplicateLaneNoException;
 import com.yusuf.jwt_demo.highway.plaza.DuplicatePlazaCodeException;
 import com.yusuf.jwt_demo.highway.plaza.PlazaConflictException;
+import com.yusuf.jwt_demo.tariff.DuplicateTariffException;
+import com.yusuf.jwt_demo.tariff.TariffConflictException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -87,9 +89,11 @@ public class ApiExceptionHandler {
                 "Kayıt çakışması", request.getRequestURI(), Map.of("laneNo", e.getMessage())));
     }
 
-    // İstek düzgün ama mevcut durumla çelişiyor (ör. pasif otoyola gişe ekleme) → 409
-    @ExceptionHandler(PlazaConflictException.class)
-    public ResponseEntity<ErrorResponse> plazaConflict(PlazaConflictException e, HttpServletRequest request) {
+    // İstek düzgün ama mevcut durumla çelişiyor (ör. pasif otoyola gişe ekleme) → 409.
+    // DuplicateTariffException da burada: tek bir alan değil giriş + çıkış + sınıf üçlüsü çakıştığı için
+    // errors içinde bir alanı işaret etmek yanıltıcı olurdu, açıklama message'da.
+    @ExceptionHandler({PlazaConflictException.class, TariffConflictException.class, DuplicateTariffException.class})
+    public ResponseEntity<ErrorResponse> stateConflict(RuntimeException e, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of(409, "Conflict",
                 e.getMessage(), request.getRequestURI()));
     }
@@ -107,6 +111,7 @@ public class ApiExceptionHandler {
 
         // Tekrar eden değer → 409. Kural bizim bildiğimiz bir kuralsa hangi alan olduğunu da söyle.
         if (kind == ConstraintViolationException.ConstraintKind.UNIQUE) {
+            String message = "Kayıt çakışması";
             Map<String, String> errors = null;
             if ("uk_highways_code".equals(cve.getConstraintName())) {
                 errors = Map.of("code", "bu kod başka bir otoyolda kullanılıyor");
@@ -114,9 +119,11 @@ public class ApiExceptionHandler {
                 errors = Map.of("code", "bu kod bu otoyolda başka bir gişede kullanılıyor");
             } else if ("uk_lanes_plaza_lane_no".equals(cve.getConstraintName())) {
                 errors = Map.of("laneNo", "bu numara bu gişede başka bir şeritte kullanılıyor");
+            } else if ("uk_tariffs_route_class".equals(cve.getConstraintName())) {
+                message = "Bu giriş, çıkış ve araç sınıfı için zaten tarife var";
             }
             return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(Instant.now(), 409,
-                    "Conflict", "Kayıt çakışması", request.getRequestURI(), errors));
+                    "Conflict", message, request.getRequestURI(), errors));
         }
         // Boş alan ya da izin verilmeyen değer → bu bir çakışma değil, hatalı istek → 400
         if (kind == ConstraintViolationException.ConstraintKind.NOT_NULL

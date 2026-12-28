@@ -1,6 +1,6 @@
 # Otoyol geçiş simülasyonu: mimari akış tasarımı
 
-> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Gişe (`Plaza`) ve Şerit (`Lane`) tamamlandı; sıradaki adım Tarife. Diğer yapıların kodu henüz yazılmadı.
+> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Gişe (`Plaza`), Şerit (`Lane`) ve Tarife (`Tariff`) tamamlandı; sıradaki adım Örnek veri. Diğer yapıların kodu henüz yazılmadı.
 > Önceki adım: [highway-plan.md](highway-plan.md) (Otoyol, tamamlandı).
 
 ## 1. Ne yapıyoruz?
@@ -44,6 +44,7 @@ Temel fikir: **"olayı kaydetmek" ile "yolculuğu oluşturmak" ayrı işlerdir.*
 | Kullanılacak gişeler | Şimdilik yalnızca iki gişe: araç birinden girer, diğerinden çıkar. Tablolar daha fazla gişeye açıktır (28.12.2026) |
 | Tarifesi olmayan çift | Geçiş oluşmaz, olaylar bekler, loga uyarı yazılır. Fiyat 24 saat içinde girilirse geçiş sonraki çalışmada oluşur (28.12.2026) |
 | Fiyat değişikliği | Tabloda yalnızca güncel fiyat durur, zam gelince tutar güncellenir. Fiyat geçmişi saklanmaz (28.12.2026) |
+| Pasif gişe veya otoyol | Yeni tarife eklenemez (409). Var olan tarifenin tutarı güncellenebilir ve listede kalır (28.12.2026) |
 | Sırası karışan olaylar | Olay defteri + ayrı eşleştirici |
 | Olay defterinin yeri | PostgreSQL, `event_time`'a göre aylık partition |
 | Gişenin adı | `Plaza` |
@@ -285,7 +286,7 @@ Plan `simulated_trips` tablosunda durur: araç, iki şerit, iki olay saati, giri
 | GET | `/api/lanes/{id}` | giriş yapmış herkes | 200 | 404 |
 | DELETE | `/api/lanes/{id}` | ADMIN | 204, pasife çeker | 404 |
 | GET | `/api/tariffs` | giriş yapmış herkes | 200 | |
-| POST | `/api/tariffs` | ADMIN | 201 | 404, 409: aynı tarife, farklı otoyol, aynı gişe |
+| POST | `/api/tariffs` | ADMIN | 201 | 404, 409: aynı tarife, farklı otoyol, aynı gişe, pasif gişe veya otoyol |
 | PUT | `/api/tariffs/{id}` | ADMIN | 200, yalnızca tutar | 404 |
 | GET | `/api/passages` | OPERATOR, ADMIN | 200, sayfalı | |
 | GET | `/api/passages/{id}` | OPERATOR, ADMIN | 200 | 404 |
