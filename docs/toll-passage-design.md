@@ -1,6 +1,6 @@
 # Otoyol geçiş simülasyonu: mimari akış tasarımı
 
-> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Bu yapıların kodu henüz yazılmadı.
+> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Gişe (`Plaza`) ve Şerit (`Lane`) tamamlandı; sıradaki adım Tarife. Diğer yapıların kodu henüz yazılmadı.
 > Önceki adım: [highway-plan.md](highway-plan.md) (Otoyol, tamamlandı).
 
 ## 1. Ne yapıyoruz?
@@ -39,6 +39,7 @@ Temel fikir: **"olayı kaydetmek" ile "yolculuğu oluşturmak" ayrı işlerdir.*
 | Yolculuk süresi | Araç başına 10–20 dakika arası rastgele |
 | Araç sınıfı | KGM 1–6. sınıf, enum |
 | Sonuç | Her geçiş başarılı sayılır |
+| Ücretin bulunması | Giriş gişesi, çıkış gişesi ve araç sınıfına göre hazır fiyat tutan tarife tablosu. Mesafeden hesap yapılmaz (28.12.2026) |
 | Sırası karışan olaylar | Olay defteri + ayrı eşleştirici |
 | Olay defterinin yeri | PostgreSQL, `event_time`'a göre aylık partition |
 | Gişenin adı | `Plaza` |
@@ -54,12 +55,32 @@ Temel fikir: **"olayı kaydetmek" ile "yolculuğu oluşturmak" ayrı işlerdir.*
 | Yeni ay parçaları | Migration ile bir yıllık parça + `DEFAULT` parça | 5. Olay defteri |
 | Planlanan çıkış | Ayrı `simulated_trips` tablosu | 7. Üreteç |
 
-### Araştırılacaklar
+### Tarife araştırmasının bulguları (28.12.2026)
 
-- KGM araç sınıflarının güncel tanımları.
-- Ücret gişe çiftine göre mi, mesafeye göre mi belirleniyor? İki yön aynı ücreti mi alıyor?
+Bu bir demo olduğu için gerçek sistemle genel uyum yeterlidir, fiyatların birebir aynı olması gerekmez.
 
-Tarife tablosu bu araştırmadan sonra kesinleşir. Aşağıdaki hali taslaktır.
+**Araç sınıfları** ([Yönetmelik](https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=16136&MevzuatTur=7&MevzuatTertip=5) madde 5, RG 14.05.2012, son değişiklik 05.06.2025; [KGM HGS sayfası](https://www.kgm.gov.tr/Sayfalar/KGM/SiteTr/Otoyollar/HGS.aspx)):
+
+| Sınıf | Tanım |
+|---|---|
+| `CLASS_1` | 2 akslı, aks arası 3,20 m'den kısa (otomobil gibi) |
+| `CLASS_2` | 2 akslı, aks arası 3,20 m ve üstü |
+| `CLASS_3` | 3 akslı |
+| `CLASS_4` | 4 ve 5 akslı |
+| `CLASS_5` | 6 ve daha fazla akslı |
+| `CLASS_6` | Motosiklet. Numarası en büyük ama ücreti en düşük sınıftır |
+
+**Ücret nasıl belirleniyor?** KGM mesafe, trafik, araç sınıfı ve tünel/köprü gibi yapılara göre hesaplar (madde 6), sonucu gişe çifti ve sınıf başına hazır fiyat olarak yayımlar. Formülün katsayıları Ek-1'dedir, incelenmedi.
+
+**O-4 örneği:** Gebze – Doğu İzmit, 54,55 km ([KGM tablosu](https://www.kgm.gov.tr/SiteCollectionDocuments/KGMdocuments/Otoyollar/OtoyolKopruUcret/2026Gecis_Ucret/5-AnadoluOtoyoluCamlica-Akinci.pdf), 01.01.2026'dan itibaren, KDV dahil):
+
+| Sınıf | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| TL | 49 | 56 | 102 | 148 | 168 | 20 |
+
+**İki yön:** O-4 tablosunda her çift için tek fiyat vardır; iki yönün aynı olduğu buradan çıkarılmıştır, açıkça yazan bir cümle bulunamadı. O-7'de ise fark olabilir: Kınalı→Silivri 65 TL, Silivri→Kınalı 105 TL, 1. sınıf ([KGM tablosu](https://www.kgm.gov.tr/SiteCollectionDocuments/KGMdocuments/Otoyollar/OtoyolKopruUcret/2026Gecis_Ucret/14-KMOAvrupaKinali-Odayeri.pdf), 01.07.2026'dan itibaren).
+
+**Tarifesi olmayan çift:** Resmî bir kural bulunamadı. Yönetmelikteki "en uzak mesafe ücreti" (madde 10) başka durumlar içindir: sürücüden kaynaklanan giriş/çıkış bilgisi eksikliği, aynı gişeden çıkış, 12 saati aşan yolculuk.
 
 ## 3. Paketler ve kod düzeni
 
