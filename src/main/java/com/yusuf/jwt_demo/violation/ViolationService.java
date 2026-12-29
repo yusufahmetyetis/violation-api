@@ -1,17 +1,17 @@
 package com.yusuf.jwt_demo.violation;
 
+import com.yusuf.jwt_demo.plate.PlateNormalizer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 // Controller'la yalnızca DTO konuşur; Entity bu sınıfın dışına çıkmaz.
 // "Bulunamadı" durumunu exception yerine Optional/boolean ile bildiriyoruz: 404'ü controller gövdesiz üretir,
 // böylece API'nin mevcut cevapları birebir korunur.
-// İş kuralları (plaka normalizasyonu) burada.
+// İş kuralları burada. Plaka kuralı passage paketiyle ortak olduğu için PlateNormalizer'da.
 @Service
 @RequiredArgsConstructor
 public class ViolationService {
@@ -34,13 +34,13 @@ public class ViolationService {
         if (plate == null) {
             return List.of();   // kullanıcının kayıtlı plakası yok
         }
-        return repo.findByPlate(normalizePlate(plate)).stream().map(ViolationResponseDto::from).toList();
+        return repo.findByPlate(PlateNormalizer.normalize(plate)).stream().map(ViolationResponseDto::from).toList();
     }
 
     @Transactional
     public ViolationResponseDto create(ViolationRequestDto req) {
         Violation violation = new Violation();
-        violation.setPlate(normalizePlate(req.plate()));   // kayıt hep tek biçimde tutulur
+        violation.setPlate(PlateNormalizer.normalize(req.plate()));   // kayıt hep tek biçimde tutulur
         violation.setDate(req.date());
         violation.setAmount(req.amount());
         return ViolationResponseDto.from(repo.save(violation));
@@ -54,12 +54,5 @@ public class ViolationService {
         }
         repo.deleteById(id);
         return true;
-    }
-
-    // "34 a 0261 " → "34A0261". Sahiplik kontrolü plakayı birebir karşılaştırdığı için kayıt hep tek biçimde tutulur.
-    // Locale.ROOT: Türkçe locale'de "i".toUpperCase() → "İ" olur, plaka karşılaştırması bozulur.
-    // public static: OwnershipChecker ve PlateNormalizationTests de kullanıyor; nesne gerektirmeyen saf bir kural.
-    public static String normalizePlate(String plate) {
-        return plate == null ? null : plate.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
     }
 }

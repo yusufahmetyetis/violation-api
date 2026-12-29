@@ -1,4 +1,4 @@
-package com.yusuf.jwt_demo.violation;
+package com.yusuf.jwt_demo.plate;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -9,7 +9,7 @@ import java.util.Locale;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // Saf birim testi: Spring ve DB yok, milisaniyede çalışır.
-class PlateNormalizationTests {
+class PlateNormalizerTests {
 
     @ParameterizedTest(name = "[{0}] → {1}")
     @CsvSource(delimiter = '|', value = {
@@ -20,12 +20,12 @@ class PlateNormalizationTests {
             "06abc12       | 06ABC12",
     })
     void normalizes(String input, String expected) {
-        assertThat(ViolationService.normalizePlate(input)).isEqualTo(expected);
+        assertThat(PlateNormalizer.normalize(input)).isEqualTo(expected);
     }
 
     @Test
     void nullStaysNull() {
-        assertThat(ViolationService.normalizePlate(null)).isNull();
+        assertThat(PlateNormalizer.normalize(null)).isNull();
     }
 
     @Test
@@ -34,7 +34,7 @@ class PlateNormalizationTests {
         Locale original = Locale.getDefault();
         try {
             Locale.setDefault(Locale.forLanguageTag("tr-TR"));
-            assertThat(ViolationService.normalizePlate("34ib01")).isEqualTo("34IB01");
+            assertThat(PlateNormalizer.normalize("34ib01")).isEqualTo("34IB01");
         } finally {
             Locale.setDefault(original);
         }
