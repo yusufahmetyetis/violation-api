@@ -1,6 +1,6 @@
 # Otoyol geçiş simülasyonu: mimari akış tasarımı
 
-> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Gişe (`Plaza`), Şerit (`Lane`), Tarife (`Tariff`) ve Örnek veri (V10) tamamlandı; sıradaki adım Olay defteri. Diğer yapıların kodu henüz yazılmadı.
+> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Gişe (`Plaza`), Şerit (`Lane`), Tarife (`Tariff`), Örnek veri (V10) ve Olay defteri (`PassageEvent`) tamamlandı; sıradaki adım Eşleştirici ve geçiş. Diğer yapıların kodu henüz yazılmadı.
 > Önceki adım: [highway-plan.md](highway-plan.md) (Otoyol, tamamlandı).
 
 ## 1. Ne yapıyoruz?
@@ -48,6 +48,8 @@ Temel fikir: **"olayı kaydetmek" ile "yolculuğu oluşturmak" ayrı işlerdir.*
 | Pasif gişe veya otoyol | Yeni tarife eklenemez (409). Var olan tarifenin tutarı güncellenebilir ve listede kalır (28.12.2026) |
 | Sırası karışan olaylar | Olay defteri + ayrı eşleştirici |
 | Olay defterinin yeri | PostgreSQL, `event_time`'a göre aylık partition |
+| Ay parçaları | Migration ile Aralık 2026 – Aralık 2027 (13 parça) + `DEFAULT` parça (29.12.2026) |
+| Plaka normalizasyonu | Ortak `plate.PlateNormalizer`. `violation` ve `passage` onu kullanır, birbirini tanımaz (29.12.2026) |
 | Gişenin adı | `Plaza` |
 | Paketler | Gişe ve şerit, `highway` altındaki `highway.plaza` paketinde (bölüm 3) |
 | Hata sınıfları | Tekrar eden değer için `Duplicate…Exception`, durum çelişkisi için paket başına tek `…ConflictException` |
@@ -56,8 +58,6 @@ Temel fikir: **"olayı kaydetmek" ile "yolculuğu oluşturmak" ayrı işlerdir.*
 
 | Konu | Öneri | Hangi adımdan önce |
 |---|---|---|
-| Plaka normalizasyonu | Mevcut `ViolationService.normalizePlate` kullanılır | 5. Olay defteri |
-| Yeni ay parçaları | Migration ile bir yıllık parça + `DEFAULT` parça | 5. Olay defteri |
 | Planlanan çıkış | Ayrı `simulated_trips` tablosu | 7. Üreteç |
 
 ### Tarife araştırmasının bulguları (28.12.2026)
@@ -96,6 +96,7 @@ highway/      Highway, TollType                       (var)
   plaza/      Plaza, Lane, LaneType
 tariff/       Tariff, VehicleClass
 passage/      PassageEvent, Passage, eşleştirici
+plate/        PlateNormalizer (violation ile ortak plaka kuralı)
 simulation/   üreteç, SimulatedTrip, SimulationProperties
 ```
 
@@ -103,6 +104,7 @@ simulation/   üreteç, SimulatedTrip, SimulationProperties
 
 ```
 simulation → passage → tariff → highway.plaza → highway
+             passage → plate ← violation
 ```
 
 Bu yüzden `HighwayService` gişelere bakmaz. Otoyol pasife çekildiğinde gişeleri tek tek kapatmak gerekmez: **otoyol, gişe ve şeridin üçü de aktif değilse** üreteç o şeridi seçmez.
