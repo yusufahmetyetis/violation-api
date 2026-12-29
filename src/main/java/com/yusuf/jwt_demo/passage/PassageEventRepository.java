@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 public interface PassageEventRepository extends JpaRepository<PassageEvent, Long> {
@@ -27,4 +29,25 @@ public interface PassageEventRepository extends JpaRepository<PassageEvent, Long
     Page<PassageEvent> findAllByOrderByEventTimeDescIdDesc(Pageable pageable);
 
     Page<PassageEvent> findByStatusOrderByEventTimeDescIdDesc(PassageEventStatus status, Pageable pageable);
+
+    // Eşleştirici için: plaka plaka, olay saati sırasıyla. Şerit ve gişe de aynı sorguda gelir,
+    // yoksa her olay için ayrı sorgu çalışırdı.
+    @Query("""
+            SELECT e FROM PassageEvent e JOIN FETCH e.lane l JOIN FETCH l.plaza
+            WHERE e.status = :status
+            ORDER BY e.plate, e.eventTime, e.id
+            """)
+    List<PassageEvent> findForMatching(PassageEventStatus status);
+
+    // Yalnızca hâlâ PENDING olanları değiştirir. Dönen değer değişen satır sayısı.
+    @Modifying
+    @Query("""
+            UPDATE PassageEvent e SET e.status = MATCHED, e.passage = :passage
+            WHERE e.id IN :eventIds AND e.status = PENDING
+            """)
+    int markMatched(Passage passage, Collection<Long> eventIds);
+
+    @Modifying
+    @Query("UPDATE PassageEvent e SET e.status = UNMATCHED WHERE e.status = PENDING AND e.receivedAt < :receivedBefore")
+    int markUnmatched(Instant receivedBefore);
 }

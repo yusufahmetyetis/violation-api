@@ -19,4 +19,10 @@ public class UserService {
                 .toList();
     }
 
+    // Kullanıcının plakası; kayıtlı plakası yoksa null. "Kendi kayıtlarım" uç noktaları bunu kullanır.
+    @Transactional(readOnly = true)
+    public String plateOf(String username) {
+        return repo.findByUsername(username).map(AppUser::getPlate).orElse(null);
+    }
+
 }

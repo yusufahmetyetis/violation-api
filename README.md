@@ -52,6 +52,7 @@ Tablolar `src/main/resources/db/migration` altındaki dosyalarla kurulur:
 - `V9__create_tariffs.sql`: tarifeler tablosu (giriş gişesi + çıkış gişesi + araç sınıfı benzersiz, iki gişe farklı, tutar 0 veya üstü)
 - `V10__insert_demo_plaza_network.sql`: O-4 için örnek gişe ağı (Gebze ve Doğu İzmit; her gişede 2 giriş + 2 çıkış şeridi; 2 yön × 6 sınıf = 12 tarife)
 - `V11__create_passage_events.sql`: olay defteri. `event_time`'a göre aylık parçalara bölünür (Aralık 2026 – Aralık 2027, sınırlar UTC); parçası olmayan ayın olayı `passage_events_default`'a düşer
+- `V12__create_passages.sql`: geçişler (tamamlanan yolculuklar) tablosu ve olay defterine, olayın hangi geçişe ait olduğunu gösteren `passage_id` sütunu
 
 Flyway hangi dosyaların çalıştığını DB'deki `flyway_schema_history` tablosunda tutar ve her açılışta sadece **yeni** dosyaları çalıştırır.
 
@@ -73,6 +74,7 @@ Sadece **Docker'ın çalışıyor olması** yeterli. `docker compose up` gerekme
 - `TariffIntegrationTests`: tarife uç noktaları. ADMIN ekler (201 + `Location`) ve tutarı günceller (200), OPERATOR/USER yazamaz (403), okuma giriş ister (401), ters yön ayrı tarife olarak eklenir, negatif ya da üç ondalıklı tutar 400, olmayan gişe ya da tarife 404, aynı tarife, aynı gişe, farklı otoyollar, pasif gişe ya da otoyol 409.
 - `DemoNetworkIntegrationTests`: V10'daki örnek ağ. O-4'ün iki gişesi, şeritleri ve iki yöndeki 12 tarifesi doğru listeleniyor.
 - `PassageEventIntegrationTests`: olay defteri. Olay kendi ayının parçasına, parçası yoksa DEFAULT parçaya düşer, aynı olay iki kez yazılmaz, olmayan şerit hata verir, liste sayfalı ve duruma göre süzülür, USER göremez (403), geçersiz durum ya da sayfa bilgisi 400.
+- `PassageIntegrationTests`: eşleştirici ve geçiş uç noktaları. Normal ve geç gelen giriş eşleşir, ücret tarifeden kopyalanır, yeni ulaşan çıkış bekletilir, tarife yoksa olaylar `PENDING` kalır ve loga uyarı düşer, 24 saat eşleşmeyen olay `UNMATCHED` olur, aynı yolculuk iki kez yazılmaz, USER bütün geçişleri göremez (403) ama kendininkileri görür (200). Zamanlayıcı testlerde kapalıdır (`src/test/resources/config/application.yaml`), testler eşleştiriciyi kendileri çalıştırır.
 - `PlateNormalizerTests`: plaka kuralı için birim testleri (Türkçe locale dahil).
 
 GitHub'da `main`'e her push'ta ve `main`'e açılan PR'larda aynı testler otomatik olarak çalışır (`.github/workflows/ci.yml`).
@@ -135,6 +137,9 @@ Swagger dokümanı koddaki anotasyonlardan üretilir; kod değişince doküman d
 | POST | `/api/tariffs` | ADMIN (iki gişe aynı otoyolda ve farklı olmalı; gişeler ve otoyol aktif olmalı) |
 | PUT | `/api/tariffs/{id}` | ADMIN (yalnızca tutar değişir) |
 | GET | `/api/passage-events?status=&page=&size=` | OPERATOR, ADMIN (sayfalı, en yeni olay üstte; `status` boşsa hepsi) |
+| GET | `/api/passages?page=&size=` | OPERATOR, ADMIN (sayfalı, en son çıkan üstte) |
+| GET | `/api/passages/{id}` | OPERATOR, ADMIN |
+| GET | `/api/passages/mine` | giriş yapmış herkes (yalnızca kendi plakası; plakası yoksa boş liste) |
 
 Şerit için PUT yoktur: numara ve tip (`ENTRY` / `EXIT`) sonradan değiştirilemez. Pasife çekilen şeridin numarası aynı gişede yeniden kullanılamaz. Gişeyi kapatmak için önce şeritleri pasife çekilir.
 
@@ -142,13 +147,24 @@ Tarifede her yön ayrı kayıttır: Gebze→İzmit ve İzmit→Gebze için iki a
 
 Olay defterine yazan bir uç nokta yoktur: olayları uygulamanın içinden `PassageEventService.save` kaydeder. Aynı olay (aynı `event_uuid` ve `event_time`) tekrar gelirse hata vermeden yok sayılır. Durum `PENDING`, `MATCHED` ya da `UNMATCHED` olur; sayfa 0'dan başlar, `size` varsayılan 20, en fazla 100'dür.
 
-Hatalar tek formatta döner (`ErrorResponse`): **400** eksik/hatalı alan (`errors` alanında ayrıntı), **401** token yok/geçersiz/süresi dolmuş/iptal edilmiş, **403** rol yetersiz ya da kayıt size ait değil, **404** kayıt yok (otoyol, gişe, şerit, tarife), **409** istek mevcut durumla çelişiyor: otoyol ya da gişe kodu (`errors.code`) veya şerit numarası (`errors.laneNo`) başka bir kayıtta kullanılıyor, otoyol gişe eklemeye uygun değil, gişe ya da otoyolu pasif olduğu için şerit eklenemiyor, gişenin aktif şeridi var, aynı tarife zaten var, tarifenin gişeleri uygun değil (`message`).
+Geçişleri de istemci yazmaz. Eşleştirici (`PassageMatcher`) bekleyen olayları plakaya göre gruplar, olay saatine göre sıralar ve art arda gelen giriş ile çıkışı bir geçiş yapar. Ayarları `application.yaml`'da `passage.matcher` altındadır:
 
-Not: Violation uç noktaları 404'ü gövdesiz döner (API'nin ilk sürümündeki davranış korundu); Highway, Plaza, Lane ve Tariff'te 404 de `ErrorResponse` formatındadır.
+| Ayar | Değer | Anlamı |
+|---|---|---|
+| `enabled` | `true` | `false` olursa eşleştirici kendiliğinden çalışmaz |
+| `interval` | `2m` | Bir çalışma bittikten bu kadar sonra yeniden çalışır |
+| `wait-after-exit` | `5m` | Çıkış sunucuya ulaştıktan sonra beklenen süre. Geçiş, çıkıştan yaklaşık 5–7 dakika sonra listede görünür |
+| `expire-after` | `24h` | Ulaştıktan bu kadar sonra hâlâ eşleşmeyen olay `UNMATCHED` olur |
+
+Tarifesi olmayan gişe çiftinde geçiş oluşmaz: olaylar `PENDING` kalır ve her çalışmada loga uyarı düşer. Fiyat süre dolmadan girilirse geçiş sonraki çalışmada oluşur.
+
+Hatalar tek formatta döner (`ErrorResponse`): **400** eksik/hatalı alan (`errors` alanında ayrıntı), **401** token yok/geçersiz/süresi dolmuş/iptal edilmiş, **403** rol yetersiz ya da kayıt size ait değil, **404** kayıt yok (otoyol, gişe, şerit, tarife, geçiş), **409** istek mevcut durumla çelişiyor: otoyol ya da gişe kodu (`errors.code`) veya şerit numarası (`errors.laneNo`) başka bir kayıtta kullanılıyor, otoyol gişe eklemeye uygun değil, gişe ya da otoyolu pasif olduğu için şerit eklenemiyor, gişenin aktif şeridi var, aynı tarife zaten var, tarifenin gişeleri uygun değil (`message`).
+
+Not: Violation uç noktaları 404'ü gövdesiz döner (API'nin ilk sürümündeki davranış korundu); Highway, Plaza, Lane, Tariff ve Passage'da 404 de `ErrorResponse` formatındadır.
 
 ## Kod yapısı (katmanlar)
 
-Her alan (`violation`, `highway`, `highway.plaza`, `tariff`, `passage`) aynı katmanlarla yazılır. Gişe ve şerit birlikte `highway.plaza` paketindedir; `highway` paketi onları tanımaz. `tariff` paketi `highway.plaza`'yı, `passage` paketi ikisini de tanır; tersi olmaz. Plaka yazım kuralı (`PlateNormalizer`) `violation` ve `passage` için ortaktır, bu yüzden ayrı `plate` paketindedir. İstek yukarıdan aşağı akar, her katmanın tek bir sorumluluğu vardır:
+Her alan (`violation`, `highway`, `highway.plaza`, `tariff`, `passage`) aynı katmanlarla yazılır. Gişe ve şerit birlikte `highway.plaza` paketindedir; `highway` paketi onları tanımaz. `tariff` paketi `highway.plaza`'yı, `passage` paketi ikisini de tanır; tersi olmaz. Plaka yazım kuralı (`PlateNormalizer`) `violation` ve `passage` için ortaktır, bu yüzden ayrı `plate` paketindedir. Giriş yapan kullanıcının plakasını ikisi de `UserService.plateOf` ile bulur. İstek yukarıdan aşağı akar, her katmanın tek bir sorumluluğu vardır:
 
 | Katman | Örnek | Sorumluluğu |
 |---|---|---|
@@ -177,7 +193,7 @@ Logout **sadece gönderilen token'ı** iptal eder. Kullanıcının başka cihazl
 ## Elle test
 
 - İstekleri denemek için Swagger UI kullanılır (yukarıdaki "API'yi başka bir geliştirici nasıl kullanır?" bölümü).
-- Veriyi görmek: `docker exec -it violation-db psql -U jwtdemo -c "SELECT * FROM violations;"` (otoyollar için `highways`, gişeler için `plazas`, şeritler için `lanes`, tarifeler için `tariffs`, olay defteri için `passage_events`)
+- Veriyi görmek: `docker exec -it violation-db psql -U jwtdemo -c "SELECT * FROM violations;"` (otoyollar için `highways`, gişeler için `plazas`, şeritler için `lanes`, tarifeler için `tariffs`, olay defteri için `passage_events`, geçişler için `passages`)
 
 ## Demo sınırları
 
@@ -197,6 +213,6 @@ Bu proje bir öğrenme demosu. Aşağıdakiler bilinçli olarak kapsam dışınd
 - Login'de hız sınırı ya da hesap kilitleme yok, yani brute-force denemelerine açık. Demo parolaları (`admin123` vb.) bilerek basit tutuldu.
 
 **Ölçeklenme**
-- Olay defteri dışındaki liste endpoint'lerinde sayfalama yok. `GET /api/violations`, `GET /api/highways` ve `GET /api/tariffs` bütün tabloyu döner.
+- Olay defteri ve geçişler dışındaki liste endpoint'lerinde sayfalama yok. `GET /api/violations`, `GET /api/highways` ve `GET /api/tariffs` bütün tabloyu, `GET /api/passages/mine` kullanıcının bütün geçişlerini döner.
 - Olay defterinin ay parçaları Aralık 2027'de biter. Sonraki aylar için parçalar o tarihten önce yeni bir migration ile açılmalı; açılmazsa olaylar kaybolmaz ama DEFAULT parçada birikir.
 - `GET /api/admin/users` her kullanıcının rolleri için ayrı bir sorgu çalıştırıyor (N+1). Az kullanıcıyla sorun değil, ama gerçek veride tek bir join sorgusu gerekir.

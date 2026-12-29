@@ -1,0 +1,5 @@
+# Yalnızca testlerde geçerli ayarlar. Ana application.yaml yine okunur, bu dosya onun üstüne yazar
+# (config/ klasöründe durmasının sebebi bu: aynı klasörde olsaydı ana dosyanın yerine geçerdi).
+passage:
+  matcher:
+    enabled: false   # testler eşleştiriciyi kendileri çalıştırır; arka planda çalışsaydı sonuçlar değişken olurdu

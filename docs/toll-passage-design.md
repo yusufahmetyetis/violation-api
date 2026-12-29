@@ -1,6 +1,6 @@
 # Otoyol geçiş simülasyonu: mimari akış tasarımı
 
-> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Gişe (`Plaza`), Şerit (`Lane`), Tarife (`Tariff`), Örnek veri (V10) ve Olay defteri (`PassageEvent`) tamamlandı; sıradaki adım Eşleştirici ve geçiş. Diğer yapıların kodu henüz yazılmadı.
+> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Gişe (`Plaza`), Şerit (`Lane`), Tarife (`Tariff`), Örnek veri (V10), Olay defteri (`PassageEvent`) ve Eşleştirici ile geçiş (`PassageMatcher`, `Passage`) tamamlandı; sıradaki adım Üreteç, onun kodu henüz yazılmadı.
 > Önceki adım: [highway-plan.md](highway-plan.md) (Otoyol, tamamlandı).
 
 ## 1. Ne yapıyoruz?
@@ -50,6 +50,8 @@ Temel fikir: **"olayı kaydetmek" ile "yolculuğu oluşturmak" ayrı işlerdir.*
 | Olay defterinin yeri | PostgreSQL, `event_time`'a göre aylık partition |
 | Ay parçaları | Migration ile Aralık 2026 – Aralık 2027 (13 parça) + `DEFAULT` parça (29.12.2026) |
 | Plaka normalizasyonu | Ortak `plate.PlateNormalizer`. `violation` ve `passage` onu kullanır, birbirini tanımaz (29.12.2026) |
+| Eşleştiricinin süreleri | 2 dakikada bir çalışır, çıkış ulaştıktan sonra 5 dakika bekler. İkisi de ayardan değişir (29.12.2026) |
+| Kullanıcının plakası | `UserService.plateOf`. `violation` ve `passage` onu kullanır (29.12.2026) |
 | Gişenin adı | `Plaza` |
 | Paketler | Gişe ve şerit, `highway` altındaki `highway.plaza` paketinde (bölüm 3) |
 | Hata sınıfları | Tekrar eden değer için `Duplicate…Exception`, durum çelişkisi için paket başına tek `…ConflictException` |
@@ -105,6 +107,7 @@ simulation/   üreteç, SimulatedTrip, SimulationProperties
 ```
 simulation → passage → tariff → highway.plaza → highway
              passage → plate ← violation
+             passage → user  ← violation
 ```
 
 Bu yüzden `HighwayService` gişelere bakmaz. Otoyol pasife çekildiğinde gişeleri tek tek kapatmak gerekmez: **otoyol, gişe ve şeridin üçü de aktif değilse** üreteç o şeridi seçmez.
@@ -239,13 +242,13 @@ Bilinmesi gerekenler:
 
 ## 6. Eşleştirici
 
-Birkaç dakikada bir çalışır:
+2 dakikada bir çalışır (süreler `application.yaml`'da, `passage.matcher` altında):
 
 1. `PENDING` olayları plakaya göre gruplar ve **`event_time`'a göre** sıralar.
 2. Bir girişin hemen ardından aynı otoyolda bir çıkış geliyorsa ikisi bir yolculuktur.
-3. Çıkış ulaştıktan sonra kısa bir süre bekler, çünkü araya girecek geç bir olay yolda olabilir.
+3. Çıkış ulaştıktan sonra 5 dakika bekler, çünkü araya girecek geç bir olay yolda olabilir.
 4. Tarifeden ücreti bulur (yoksa geçiş yazmaz, olayları `PENDING` bırakır ve loga uyarı yazar), `passages`'a yolculuğu yazar, iki olayı `MATCHED` yapar. Üçü tek transaction'dadır.
-5. 24 saat eşleşmeyen olay `UNMATCHED` olur ve listede görünür.
+5. Ulaştıktan sonra 24 saat eşleşmeyen olay `UNMATCHED` olur ve listede görünür. Süre `received_at`'ten sayılır.
 
 ### Geç gelen giriş örneği
 

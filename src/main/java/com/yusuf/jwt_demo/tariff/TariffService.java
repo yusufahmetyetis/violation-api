@@ -8,8 +8,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 // Tarife kuralları burada. Controller'la yalnızca DTO konuşur.
 @Service
@@ -52,6 +54,13 @@ public class TariffService {
         Tariff tariff = findTariffOrThrow(id);
         tariff.setAmount(req.amount());
         return TariffResponseDto.from(tariff);   // save() gerekmiyor: dirty checking
+    }
+
+    // Yolculuğun ücreti. Boş dönerse bu yön ve sınıf için tarife girilmemiştir; ne yapılacağına çağıran karar verir.
+    @Transactional(readOnly = true)
+    public Optional<BigDecimal> findAmount(Long entryPlazaId, Long exitPlazaId, VehicleClass vehicleClass) {
+        return tariffRepo.findByEntryPlazaIdAndExitPlazaIdAndVehicleClass(entryPlazaId, exitPlazaId, vehicleClass)
+                .map(Tariff::getAmount);
     }
 
     // Kapalı sistemde araç aynı otoyolun bir gişesinden girer, başka gişesinden çıkar.

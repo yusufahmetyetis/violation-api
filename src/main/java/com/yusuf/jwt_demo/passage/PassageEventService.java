@@ -29,6 +29,13 @@ public class PassageEventService {
         return inserted == 1;
     }
 
+    // Bu andan önce ulaşmış ve hâlâ bekleyen olaylardan vazgeçer. Dönen değer olay sayısı.
+    // Süre olay saatinden değil ulaşma anından sayılır: çok geç ulaşan olay da eşleşmek için tam süresini alır.
+    @Transactional
+    public int markUnmatched(Instant receivedBefore) {
+        return eventRepo.markUnmatched(receivedBefore);
+    }
+
     // status null ise bütün olaylar
     @Transactional(readOnly = true)
     public Page<PassageEventResponseDto> list(PassageEventStatus status, Pageable pageable) {

@@ -1,6 +1,7 @@
 package com.yusuf.jwt_demo.violation;
 
 import com.yusuf.jwt_demo.config.ErrorResponse;
+import com.yusuf.jwt_demo.user.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -25,7 +26,7 @@ import java.util.List;
 public class ViolationController {
 
     private final ViolationService service;
-    private final OwnershipChecker ownership;
+    private final UserService userService;
 
     @GetMapping
     @Operation(summary = "Tüm ihlalleri listele", description = "**Rol:** OPERATOR, ADMIN")
@@ -64,7 +65,7 @@ public class ViolationController {
     @Operation(summary = "Kendi ihlallerim",
             description = "**Rol:** USER. Token sahibinin plakasına kayıtlı ihlaller döner.")
     public List<ViolationResponseDto> mine(Authentication auth) {
-        return service.listByPlate(ownership.plateOf(auth));   // plaka yoksa (null) boş liste
+        return service.listByPlate(userService.plateOf(auth.getName()));   // plaka yoksa (null) boş liste
     }
 
     // OPERATOR/ADMIN: her kayıt. USER: sadece kendi kaydı, değilse 403
