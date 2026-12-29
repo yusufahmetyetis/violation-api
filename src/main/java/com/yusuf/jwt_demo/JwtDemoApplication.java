@@ -8,7 +8,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
 @ConfigurationPropertiesScan   // projedeki @ConfigurationProperties sınıflarını bulup bean yapar
-@EnableScheduling              // @Scheduled metotları çalıştırır (eşleştirici)
+@EnableScheduling              // @Scheduled metotları çalıştırır (eşleştirici, üreteç)
 public class JwtDemoApplication {
 
 	public static void main(String[] args) {

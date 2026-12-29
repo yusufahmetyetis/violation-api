@@ -1,6 +1,6 @@
 # Otoyol geçiş simülasyonu: mimari akış tasarımı
 
-> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Gişe (`Plaza`), Şerit (`Lane`), Tarife (`Tariff`), Örnek veri (V10), Olay defteri (`PassageEvent`) ve Eşleştirici ile geçiş (`PassageMatcher`, `Passage`) tamamlandı; sıradaki adım Üreteç, onun kodu henüz yazılmadı.
+> **Durum:** Tasarım, 23 Aralık 2026'da son kararlara göre yeniden yazıldı. Gişe (`Plaza`), Şerit (`Lane`), Tarife (`Tariff`), Örnek veri (V10), Olay defteri (`PassageEvent`), Eşleştirici ile geçiş (`PassageMatcher`, `Passage`) ve Üreteç (`TripGenerator`, `SimulatedTrip`) tamamlandı. Bölüm 10'daki yedi adımın hepsi bitti.
 > Önceki adım: [highway-plan.md](highway-plan.md) (Otoyol, tamamlandı).
 
 ## 1. Ne yapıyoruz?
@@ -52,15 +52,11 @@ Temel fikir: **"olayı kaydetmek" ile "yolculuğu oluşturmak" ayrı işlerdir.*
 | Plaka normalizasyonu | Ortak `plate.PlateNormalizer`. `violation` ve `passage` onu kullanır, birbirini tanımaz (29.12.2026) |
 | Eşleştiricinin süreleri | 2 dakikada bir çalışır, çıkış ulaştıktan sonra 5 dakika bekler. İkisi de ayardan değişir (29.12.2026) |
 | Kullanıcının plakası | `UserService.plateOf`. `violation` ve `passage` onu kullanır (29.12.2026) |
+| Planlanan çıkış | Ayrı `simulated_trips` tablosunda durur (29.12.2026) |
+| Üretecin süreleri | 10 saniyede bir çalışır. Geç giriş bilgisi çıkıştan 1–10 dakika sonra gönderilir, süre rastgeledir. Hepsi ayardan değişir (29.12.2026) |
 | Gişenin adı | `Plaza` |
 | Paketler | Gişe ve şerit, `highway` altındaki `highway.plaza` paketinde (bölüm 3) |
 | Hata sınıfları | Tekrar eden değer için `Duplicate…Exception`, durum çelişkisi için paket başına tek `…ConflictException` |
-
-### Öneriler (onay bekliyor)
-
-| Konu | Öneri | Hangi adımdan önce |
-|---|---|---|
-| Planlanan çıkış | Ayrı `simulated_trips` tablosu | 7. Üreteç |
 
 ### Tarife araştırmasının bulguları (28.12.2026)
 
@@ -99,7 +95,7 @@ highway/      Highway, TollType                       (var)
 tariff/       Tariff, VehicleClass
 passage/      PassageEvent, Passage, eşleştirici
 plate/        PlateNormalizer (violation ile ortak plaka kuralı)
-simulation/   üreteç, SimulatedTrip, SimulationProperties
+simulation/   TripGenerator (üreteç), SimulatedTrip, SimulationProperties
 ```
 
 **Kural: bağımlılık tek yönlüdür.** Alttaki paket üsttekini tanır, üstteki alttakini tanımaz:
@@ -203,6 +199,19 @@ Giriş gişesi, çıkış gişesi ve sınıf üçlüsü benzersizdir (`uk_tariff
 
 Yalnızca tamamlanan yolculuklar yazıldığı için yarım satır ve durum sütunu yoktur.
 
+### `simulated_trips`: planlanan yolculuk
+
+| Sütun | Tip | Kural |
+|---|---|---|
+| `plate`, `vehicle_class` | | Olaylara aynen geçer |
+| `entry_lane_id`, `entry_time` | | Zorunlu |
+| `entry_send_at` | `TIMESTAMPTZ` | Girişin deftere gönderileceği an. Geç bilgide çıkıştan sonradır |
+| `exit_lane_id`, `exit_time` | | Zorunlu, çıkış girişten sonra. Çıkış hep zamanında gönderilir |
+| `entry_event_uuid`, `exit_event_uuid` | `UUID` | Olayların kimliği planla birlikte üretilir; tekrar gönderilen olay kopya sayılır |
+| `entry_sent`, `exit_sent` | `BOOLEAN` | Varsayılan `FALSE` |
+
+İki olayı da gönderilen yolculuk bitmiştir. Bir plakanın aynı anda en fazla bir bitmemiş yolculuğu olur (`uk_simulated_trips_open_plate`).
+
 ## 5. Olay defterinin bölünmesi (partition)
 
 Uygulama tek bir `passage_events` tablosu görür. PostgreSQL satırları aylara göre ayrı parçalarda tutar ve tarih koşulu olan sorgularda yalnızca ilgili aylara bakar.
@@ -263,20 +272,25 @@ Bilinmesi gerekenler:
 
 ## 7. Üreteç
 
-Birkaç saniyede bir çalışır ve iki iş yapar: yeni yolculuk planlar, zamanı gelen olayları deftere gönderir.
+10 saniyede bir çalışır (ayarlar `application.yaml`'da, `simulation` altında) ve iki iş yapar: zamanı gelen olayları deftere gönderir, yeni yolculuk planlar.
 
 | Seçim | Nasıl |
 |---|---|
 | Araç sayısı | Her çalışmada 0–3 arası |
+| Giriş anı | Sonraki çalışmaya kadarki rastgele bir an |
 | Araç sınıfı | Ağırlıklı rastgele, çoğunluk otomobil |
-| Plaka | `34ABC123` biçiminde; o an içeride olan plaka seçilmez |
+| Plaka | `34ABC123` biçiminde; yolculuğu bitmemiş plaka seçilmez |
 | Giriş ve çıkış | Aynı otoyolun iki farklı gişesinden, aktif şeritler |
 | Yolculuk süresi | 10–20 dakika |
-| Geç bilgi | Araçların yaklaşık %10'unda giriş bilgisi çıkıştan sonra gönderilir |
+| Geç bilgi | Araçların yaklaşık %10'unda giriş bilgisi çıkıştan 1–10 dakika sonra gönderilir |
 
 Plan `simulated_trips` tablosunda durur: araç, iki şerit, iki olay saati, girişin gönderileceği saat ve hangilerinin gönderildiği. Uygulama yeniden başlarsa kaldığı yerden devam eder. Gerçek bir gişe aracın ne zaman çıkacağını bilemez, bu yüzden plan olay defterine karışmaz.
 
 Üreteç tabloya doğrudan yazmaz, `passage` paketindeki Service'i çağırır. Oranlar ve süreler `SimulationProperties` ile ayardan okunur. Testlerde üreteç kapalıdır.
+
+- **Olayı yazmak ve "gönderildi" işaretlemek tek transaction'dadır.** Uygulama arada kapanırsa ikisi de geri alınır, olay sonraki açılışta aynı kimlikle gönderilir.
+- **Uygulama kapalıyken zamanı gelen olaylar** açılışta gerçek saatleriyle gönderilir.
+- **Araç yoldayken çıkış şeridi pasife çekilirse** plan değişmez, araç o şeritten çıkar. Yeni yolculuklarda şerit seçilmez.
 
 ## 8. Uç noktalar
 

@@ -3,3 +3,6 @@
 passage:
   matcher:
     enabled: false   # testler eşleştiriciyi kendileri çalıştırır; arka planda çalışsaydı sonuçlar değişken olurdu
+
+simulation:
+  enabled: false   # aynı sebeple: testler üreteci kendileri çalıştırır

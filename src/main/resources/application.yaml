@@ -51,3 +51,21 @@ passage:
     interval: 2m           # bir çalışma bittikten bu kadar sonra yeniden çalışır
     wait-after-exit: 5m    # çıkış ulaştıktan sonra beklenir; araya girecek geç bir olay yolda olabilir
     expire-after: 24h      # ulaştıktan bu kadar sonra hâlâ eşleşmeyen olay UNMATCHED olur
+
+simulation:
+  # Üreteç: gişe cihazlarını taklit eder, araçları yola çıkarır (docs/toll-passage-design.md, bölüm 7)
+  enabled: true
+  interval: 10s                # bir çalışma bittikten bu kadar sonra yeniden çalışır
+  max-vehicles-per-run: 3      # her çalışmada 0 ile bu sayı arasında araç yola çıkar
+  travel-time-min: 10m
+  travel-time-max: 20m
+  late-entry-ratio: 0.1        # araçların bu oranında giriş bilgisi çıkıştan sonra gönderilir (0.1 = %10)
+  late-entry-delay-min: 1m     # geç giriş, çıkıştan en az ve en çok bu kadar sonra gönderilir
+  late-entry-delay-max: 10m
+  vehicle-class-weights:       # sayı büyüdükçe sınıf daha sık çıkar; toplam 100 olduğu için yüzde gibi okunur
+    class-1: 75
+    class-2: 10
+    class-3: 4
+    class-4: 4
+    class-5: 3
+    class-6: 4
