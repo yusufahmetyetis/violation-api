@@ -16,11 +16,13 @@ public record PassageEventResponseDto(
         @Schema(description = "Olayın şeridinin id'si", example = "1") Long laneId,
         @Schema(description = "Olayın gerçekleştiği an", example = "2027-01-15T08:30:00Z") Instant eventTime,
         @Schema(description = "Sunucuya ulaştığı an", example = "2027-01-15T09:00:00Z") Instant receivedAt,
-        @Schema(description = "Eşleşme durumu", example = "PENDING") PassageEventStatus status) {
+        @Schema(description = "Eşleşme durumu", example = "PENDING") PassageEventStatus status,
+        @Schema(description = "Eşleştiği geçişin id'si, eşleşmediyse null", example = "1") Long passageId) {
 
-    // Entity → DTO dönüşümü. Şeridin yalnızca id'si okunur, bu yüzden ek sorgu çalışmaz.
+    // Entity → DTO dönüşümü. Şeridin ve geçişin yalnızca id'si okunur, bu yüzden ek sorgu çalışmaz.
     public static PassageEventResponseDto from(PassageEvent e) {
         return new PassageEventResponseDto(e.getId(), e.getEventUuid(), e.getPlate(), e.getVehicleClass(),
-                e.getLane().getId(), e.getEventTime(), e.getReceivedAt(), e.getStatus());
+                e.getLane().getId(), e.getEventTime(), e.getReceivedAt(), e.getStatus(),
+                e.getPassage() == null ? null : e.getPassage().getId());
     }
 }

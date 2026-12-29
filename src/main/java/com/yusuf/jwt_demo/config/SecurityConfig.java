@@ -72,7 +72,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/tariffs").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/tariffs/*").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/passage-events").hasAnyRole("OPERATOR", "ADMIN")
-                        // /mine ve /{id}: sahiplik kontrolü @PreAuthorize ile
+                        // Sıra önemli: /mine de "/api/passages/*" kalıbına uyar, sonra yazılsaydı USER 403 alırdı
+                        .requestMatchers(HttpMethod.GET, "/api/passages/mine").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/passages", "/api/passages/*").hasAnyRole("OPERATOR", "ADMIN")
+                        // /api/violations/mine ve /{id}: sahiplik kontrolü @PreAuthorize ile
                         .anyRequest().authenticated()
                 )
                 // Token HİÇ yoksa / yetki yoksa (URL kuralı ve @PreAuthorize)

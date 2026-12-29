@@ -28,7 +28,7 @@ public class ViolationService {
         return repo.findById(id).map(ViolationResponseDto::from);
     }
 
-    // Plakayı token'dan bulmak controller'ın (OwnershipChecker) işi; service Authentication görmez.
+    // Plakayı token'dan bulmak controller'ın işi (UserService.plateOf); service Authentication görmez.
     @Transactional(readOnly = true)
     public List<ViolationResponseDto> listByPlate(String plate) {
         if (plate == null) {

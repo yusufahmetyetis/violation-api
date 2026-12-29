@@ -44,3 +44,10 @@ jwt:
   secret: "bu-anahtar-sadece-demo-icindir-intetra-jwt-2026"
   expiration-seconds: 900   # 15 dk. Senaryo 7'de 30 yapacağız.
 
+passage:
+  matcher:
+    # Eşleştirici: giriş ve çıkış olaylarından geçişleri oluşturur (docs/toll-passage-design.md, bölüm 6)
+    enabled: true
+    interval: 2m           # bir çalışma bittikten bu kadar sonra yeniden çalışır
+    wait-after-exit: 5m    # çıkış ulaştıktan sonra beklenir; araya girecek geç bir olay yolda olabilir
+    expire-after: 24h      # ulaştıktan bu kadar sonra hâlâ eşleşmeyen olay UNMATCHED olur

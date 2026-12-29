@@ -5,14 +5,13 @@ import com.yusuf.jwt_demo.tariff.VehicleClass;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.time.Instant;
 import java.util.UUID;
 
 // Olay defterinin bir satırı. Yalnızca veri taşır.
 // Tablo aylara bölünmüştür ama Java tarafı bunu bilmez; id tek başına da tekrar etmediği için @Id yeterli.
-// Satırı PassageEventRepository.insertIfAbsent yazar; sonradan yalnızca durum değişir, bu yüzden tek setter onda.
+// Setter yok: satırı da sonraki durum değişikliklerini de PassageEventRepository'deki sorgular yazar.
 @Entity
 @Table(name = "passage_events")
 @Getter
@@ -43,8 +42,11 @@ public class PassageEvent {
     @Column(name = "received_at", nullable = false, updatable = false)  // sunucuya ulaştığı an
     private Instant receivedAt;
 
-    @Setter
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
     private PassageEventStatus status;
+
+    @ManyToOne(fetch = FetchType.LAZY)   // eşleşene kadar null
+    @JoinColumn(name = "passage_id")
+    private Passage passage;
 }
